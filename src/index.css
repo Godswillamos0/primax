@@ -1,0 +1,359 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg-primary: #0A0A0C;
+  --color-surface-elevated: #141418;
+  --color-surface-hover: #1E1E24;
+  --color-border-subtle: #27272F;
+  --color-accent-primary: #FF4D00;
+  --color-accent-secondary: #3B82F6;
+  --color-text-primary: #F4F4F6;
+  --color-text-secondary: #9A9AA6;
+  --color-status-success: #10B981;
+
+  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-script: "Courier Prime", "Courier New", Courier, monospace;
+}
+
+:root,
+html[data-season="standard"] {
+  --k-bg: #0A0A0C;
+  --k-surface: #141418;
+  --k-surface-hover: #1E1E24;
+  --k-border: #27272F;
+  --k-accent: #FF4D00;
+  --k-accent-glow: rgba(255, 77, 0, 0.38);
+  --k-accent-soft: rgba(255, 77, 0, 0.12);
+  --k-gold: #FF4D00;
+  --k-script: #3B82F6;
+  --k-script-soft: rgba(59, 130, 246, 0.14);
+  --k-text: #F4F4F6;
+  --k-muted: #9A9AA6;
+  --k-success: #10B981;
+}
+
+html[data-season="christmas"] {
+  --k-bg: #090B0E;
+  --k-surface: #12151B;
+  --k-surface-hover: #1A1F28;
+  --k-border: #252A34;
+  --k-accent: #E11D48;
+  --k-accent-glow: rgba(225, 29, 72, 0.38);
+  --k-accent-soft: rgba(225, 29, 72, 0.14);
+  --k-gold: #D4AF37;
+  --k-script: #38BDF8;
+  --k-script-soft: rgba(56, 189, 248, 0.14);
+  --k-text: #F4F4F6;
+  --k-muted: #9A9AA6;
+  --k-success: #10B981;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--k-bg);
+    color: var(--k-text);
+    font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+    overflow-x: hidden;
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  }
+
+  .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  .font-script {
+    font-family: "Courier Prime", "Courier New", Courier, monospace;
+  }
+
+  /* Custom sleek dark scrollbar */
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #0A0A0C;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #27272F;
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #3A3A46;
+  }
+}
+
+/* Hide scrollbars for clean horizontal swipe carousels on mobile */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Subtle cinema film grain overlay */
+.film-grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.04;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.55) 0.55px, transparent 0.55px);
+  background-size: 3px 3px;
+}
+
+/* Auto-playing muted hero trailer Ken Burns motion */
+@keyframes kenBurnsSlow {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.075) translate3d(-1.2%, -0.8%, 0);
+  }
+  100% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes kenBurnsPreview {
+  0% {
+    transform: scale(1.03) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.14) translate3d(-2%, -1%, 0);
+  }
+}
+
+@keyframes previewProgress {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+@keyframes montageFade {
+  0% { opacity: 0; transform: scale(1.01); }
+  8% { opacity: 1; transform: scale(1.03); }
+  28% { opacity: 1; transform: scale(1.07); }
+  36% { opacity: 0; transform: scale(1.09); }
+  100% { opacity: 0; }
+}
+
+@keyframes slideUpSheet {
+  from { transform: translateY(100%); opacity: 0.5; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes modalIn {
+  from { transform: scale(0.96) translateY(8px); opacity: 0; }
+  to { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.animate-ken-burns {
+  animation: kenBurnsSlow 22s ease-in-out infinite;
+}
+
+.animate-ken-burns-paused {
+  animation-play-state: paused;
+}
+
+.group:hover .animate-card-preview {
+  animation: kenBurnsPreview 3s ease-out forwards;
+}
+
+.group:hover .animate-preview-bar {
+  animation: previewProgress 3s linear forwards;
+}
+
+.animate-sheet {
+  animation: slideUpSheet 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-modal {
+  animation: modalIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-fade {
+  animation: fadeIn 0.2s ease-out forwards;
+}
+
+/* Watermark pattern for Script Detail & Licensing reader */
+.script-watermark {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Range input styling */
+input[type="range"].kinetik-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].kinetik-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: #27272F;
+}
+
+input[type="range"].kinetik-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #3B82F6;
+  margin-top: -5px;
+  border: 2px solid #0A0A0C;
+  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.5);
+}
+
+input[type="range"].kinetik-scrubber {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="range"].kinetik-scrubber::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: transparent;
+}
+input[type="range"].kinetik-scrubber::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--k-accent);
+  margin-top: -4px;
+  box-shadow: 0 0 8px var(--k-accent-glow);
+}
+
+/* Subtle slow-falling pixel-snow strictly inside the Hero banner area */
+@keyframes pixelSnowFall {
+  0% {
+    transform: translate3d(0, -12px, 0);
+  }
+  100% {
+    transform: translate3d(var(--snow-drift, 14px), 780px, 0);
+  }
+}
+
+.snow-pixel {
+  animation-name: pixelSnowFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  border-radius: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snow-overlay,
+  .snow-pixel {
+    display: none !important;
+    animation: none !important;
+  }
+}
+
+/* Christmas Special global seasonal token swap — automatically reverts when data-season="standard" */
+html[data-season="christmas"] body {
+  background-color: #090B0E;
+}
+
+html[data-season="christmas"] .bg-\[\#0A0A0C\] { background-color: #090B0E; }
+html[data-season="christmas"] .bg-\[\#0A0A0C\]\/95 { background-color: rgba(9, 11, 14, 0.95); }
+html[data-season="christmas"] .bg-\[\#0A0A0C\]\/80 { background-color: rgba(9, 11, 14, 0.80); }
+html[data-season="christmas"] .bg-\[\#0A0A0C\]\/70 { background-color: rgba(9, 11, 14, 0.70); }
+html[data-season="christmas"] .bg-\[\#0A0A0C\]\/60 { background-color: rgba(9, 11, 14, 0.60); }
+html[data-season="christmas"] .bg-\[\#0A0A0C\]\/40 { background-color: rgba(9, 11, 14, 0.40); }
+html[data-season="christmas"] .from-\[\#0A0A0C\] { --tw-gradient-from: #090B0E var(--tw-gradient-from-position); }
+html[data-season="christmas"] .via-\[\#0A0A0C\]\/65 { --tw-gradient-via: rgba(9, 11, 14, 0.65) var(--tw-gradient-via-position); }
+html[data-season="christmas"] .via-\[\#0A0A0C\]\/45 { --tw-gradient-via: rgba(9, 11, 14, 0.45) var(--tw-gradient-via-position); }
+html[data-season="christmas"] .to-\[\#0A0A0C\]\/45 { --tw-gradient-to: rgba(9, 11, 14, 0.45) var(--tw-gradient-to-position); }
+
+html[data-season="christmas"] .bg-\[\#141418\] { background-color: #12151B; }
+html[data-season="christmas"] .bg-\[\#141418\]\/95 { background-color: rgba(18, 21, 27, 0.95); }
+html[data-season="christmas"] .bg-\[\#141418\]\/90 { background-color: rgba(18, 21, 27, 0.90); }
+html[data-season="christmas"] .bg-\[\#141418\]\/85 { background-color: rgba(18, 21, 27, 0.85); }
+html[data-season="christmas"] .bg-\[\#141418\]\/80 { background-color: rgba(18, 21, 27, 0.80); }
+html[data-season="christmas"] .bg-\[\#141418\]\/75 { background-color: rgba(18, 21, 27, 0.75); }
+html[data-season="christmas"] .bg-\[\#141418\]\/70 { background-color: rgba(18, 21, 27, 0.70); }
+html[data-season="christmas"] .from-\[\#141418\] { --tw-gradient-from: #12151B var(--tw-gradient-from-position); }
+html[data-season="christmas"] .via-\[\#141418\] { --tw-gradient-via: #12151B var(--tw-gradient-via-position); }
+
+html[data-season="christmas"] .bg-\[\#1E1E24\] { background-color: #1A1F28; }
+html[data-season="christmas"] .hover\:bg-\[\#1E1E24\]:hover { background-color: #1A1F28; }
+
+html[data-season="christmas"] .border-\[\#27272F\] { border-color: #252A34; }
+html[data-season="christmas"] .border-\[\#27272F\]\/80 { border-color: rgba(37, 42, 52, 0.80); }
+html[data-season="christmas"] .border-\[\#27272F\]\/70 { border-color: rgba(37, 42, 52, 0.70); }
+html[data-season="christmas"] .divide-\[\#27272F\]\/70 > :not(:last-child) { border-color: rgba(37, 42, 52, 0.70); }
+
+/* Primary accent: #FF4D00 -> #E11D48 (Cinema Crimson) */
+html[data-season="christmas"] .bg-\[\#FF4D00\] { background-color: #E11D48; }
+html[data-season="christmas"] .bg-\[\#FF4D00\]\/90 { background-color: rgba(225, 29, 72, 0.90); }
+html[data-season="christmas"] .bg-\[\#FF4D00\]\/20 { background-color: rgba(225, 29, 72, 0.20); }
+html[data-season="christmas"] .bg-\[\#FF4D00\]\/15 { background-color: rgba(225, 29, 72, 0.15); }
+html[data-season="christmas"] .bg-\[\#FF4D00\]\/10 { background-color: rgba(225, 29, 72, 0.10); }
+html[data-season="christmas"] .text-\[\#FF4D00\] { color: #E11D48; }
+html[data-season="christmas"] .border-\[\#FF4D00\] { border-color: #E11D48; }
+html[data-season="christmas"] .border-\[\#FF4D00\]\/60 { border-color: rgba(225, 29, 72, 0.60); }
+html[data-season="christmas"] .border-\[\#FF4D00\]\/50 { border-color: rgba(225, 29, 72, 0.50); }
+html[data-season="christmas"] .border-\[\#FF4D00\]\/40 { border-color: rgba(225, 29, 72, 0.40); }
+html[data-season="christmas"] .border-\[\#FF4D00\]\/30 { border-color: rgba(225, 29, 72, 0.30); }
+html[data-season="christmas"] .hover\:border-\[\#FF4D00\]:hover { border-color: #E11D48; }
+html[data-season="christmas"] .hover\:border-\[\#FF4D00\]\/70:hover { border-color: rgba(225, 29, 72, 0.70); }
+html[data-season="christmas"] .hover\:border-\[\#FF4D00\]\/60:hover { border-color: rgba(225, 29, 72, 0.60); }
+html[data-season="christmas"] .hover\:border-\[\#FF4D00\]\/55:hover { border-color: rgba(225, 29, 72, 0.55); }
+html[data-season="christmas"] .hover\:border-\[\#FF4D00\]\/50:hover { border-color: rgba(225, 29, 72, 0.50); }
+html[data-season="christmas"] .hover\:text-\[\#FF4D00\]:hover { color: #E11D48; }
+html[data-season="christmas"] .focus\:border-\[\#FF4D00\]:focus { border-color: #E11D48; }
+html[data-season="christmas"] .hover\:bg-\[\#FF4D00\]\/10:hover { background-color: rgba(225, 29, 72, 0.10); }
+html[data-season="christmas"] .fill-\[\#FF4D00\] { fill: #E11D48; }
+
+/* Script Marketplace accent: #3B82F6 -> #38BDF8 (Ice Blue) */
+html[data-season="christmas"] .bg-\[\#3B82F6\] { background-color: #38BDF8; }
+html[data-season="christmas"] .bg-\[\#3B82F6\]\/20 { background-color: rgba(56, 189, 248, 0.20); }
+html[data-season="christmas"] .bg-\[\#3B82F6\]\/15 { background-color: rgba(56, 189, 248, 0.15); }
+html[data-season="christmas"] .bg-\[\#3B82F6\]\/10 { background-color: rgba(56, 189, 248, 0.10); }
+html[data-season="christmas"] .bg-\[\#3B82F6\]\/12 { background-color: rgba(56, 189, 248, 0.12); }
+html[data-season="christmas"] .text-\[\#3B82F6\] { color: #38BDF8; }
+html[data-season="christmas"] .border-\[\#3B82F6\] { border-color: #38BDF8; }
+html[data-season="christmas"] .border-\[\#3B82F6\]\/65 { border-color: rgba(56, 189, 248, 0.65); }
+html[data-season="christmas"] .border-\[\#3B82F6\]\/60 { border-color: rgba(56, 189, 248, 0.60); }
+html[data-season="christmas"] .border-\[\#3B82F6\]\/45 { border-color: rgba(56, 189, 248, 0.45); }
+html[data-season="christmas"] .border-\[\#3B82F6\]\/40 { border-color: rgba(56, 189, 248, 0.40); }
+html[data-season="christmas"] .border-\[\#3B82F6\]\/35 { border-color: rgba(56, 189, 248, 0.35); }
+html[data-season="christmas"] .border-\[\#3B82F6\]\/30 { border-color: rgba(56, 189, 248, 0.30); }
+html[data-season="christmas"] .border-\[\#3B82F6\]\/25 { border-color: rgba(56, 189, 248, 0.25); }
+html[data-season="christmas"] .hover\:border-\[\#3B82F6\]:hover { border-color: #38BDF8; }
+html[data-season="christmas"] .hover\:border-\[\#3B82F6\]\/60:hover { border-color: rgba(56, 189, 248, 0.60); }
+html[data-season="christmas"] .hover\:bg-\[\#3B82F6\]:hover { background-color: #38BDF8; }
+html[data-season="christmas"] .hover\:bg-\[\#3B82F6\]\/15:hover { background-color: rgba(56, 189, 248, 0.15); }
+html[data-season="christmas"] .hover\:text-\[\#3B82F6\]:hover { color: #38BDF8; }
+html[data-season="christmas"] .group:hover .group-hover\:text-\[\#3B82F6\] { color: #38BDF8; }
+html[data-season="christmas"] input[type="range"].kinetik-slider::-webkit-slider-thumb {
+  background: #38BDF8;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.5);
+}
+
+/* Keep the 16:9 theater video player strictly distraction-free */
+html[data-season="christmas"] .theater-frame {
+  border-color: #27272F !important;
+  background-color: #050507 !important;
+}

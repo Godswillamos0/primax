@@ -1,0 +1,37 @@
+from pydantic_settings import BaseSettings
+
+
+class Settings(BaseSettings):
+    APP_NAME: str = "Primax API"
+    API_V1_PREFIX: str = "/api/v1"
+    DATABASE_URL: str = "sqlite:///./primax.db"
+    REDIS_URL: str = "redis://localhost:6379/0"
+
+    # Auth / JWT
+    JWT_SECRET: str = "primax-dev-secret-key-at-least-32-bytes-long"
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
+
+    # Cloudflare R2 & Stream
+    R2_ACCOUNT_ID: str = "demo-r2-account"
+    R2_BUCKET: str = "primax-media"
+    R2_PUBLIC_BASE_URL: str = "https://cdn.primax.studio"
+    R2_SIGNING_SECRET: str = "primax-r2-signing-secret-at-least-32-bytes"
+    STREAM_SIGNING_SECRET: str = "primax-stream-signing-secret-at-least-32-bytes"
+
+    # Payment Providers (Paystack, Stripe, $PRIMAX)
+    PAYSTACK_SECRET_KEY: str = "sk_test_primax_paystack"
+    STRIPE_WEBHOOK_SECRET: str = "whsec_primax_stripe"
+    PRIMAX_TREASURY_WALLET: str = "7xKpPrimaxTreasury9vRm"
+    PRIMAX_WEBHOOK_SECRET: str = "primax_token_webhook_secret"
+
+    # Platform fee in basis points (1500 = 15.00%)
+    PLATFORM_FEE_PCT: float = 15.0
+
+    # Seasonal Flag
+    SEASON_THEME: str = "christmas"
+
+    model_config = {"env_file": ".env", "extra": "ignore"}
+
+
+settings = Settings()

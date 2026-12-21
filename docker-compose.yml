@@ -1,0 +1,45 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: primax-postgres
+    environment:
+      POSTGRES_USER: primax
+      POSTGRES_PASSWORD: primax_dev_password
+      POSTGRES_DB: primax
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U primax -d primax"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: primax-redis
+    ports:
+      - "6379:6379"
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: primax-api
+    environment:
+      DATABASE_URL: postgresql+psycopg://primax:primax_dev_password@postgres:5432/primax
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: change-me-in-production
+      SEASON_THEME: christmas
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+volumes:
+  postgres_data:
