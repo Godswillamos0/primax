@@ -1,6 +1,9 @@
-import React from 'react';
-import { Check, MapPin, UserPlus, UserCheck, ArrowRight } from 'lucide-react';
-import { Creator, Film, ScriptItem } from '../types';
+import { Check, UserPlus } from 'lucide-react';
+import { motion } from 'motion/react';
+import { FadeUp } from '@/components/motion/FadeUp';
+import { TextReveal } from '@/components/motion/TextReveal';
+import { Button } from '@/components/ui/button';
+import type { Creator, Film, ScriptItem } from '@/types';
 
 interface CreatorsDirectoryScreenProps {
   creators: Creator[];
@@ -11,131 +14,92 @@ interface CreatorsDirectoryScreenProps {
   onToggleFollow: (creatorId: string, e: React.MouseEvent) => void;
 }
 
-export const CreatorsDirectoryScreen: React.FC<CreatorsDirectoryScreenProps> = ({
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+export function CreatorsDirectoryScreen({
   creators,
   films,
   scripts,
   followedCreatorIds,
   onSelectCreator,
   onToggleFollow,
-}) => {
+}: CreatorsDirectoryScreenProps) {
   return (
-    <div className="min-h-screen bg-[#0A0A0C] pb-24 pt-20 lg:pb-16 lg:pt-24">
-      <div className="mx-auto max-w-[1440px] px-4 lg:px-8">
-        <div className="mb-8 border-b border-[#27272F] pb-6">
-          <span className="inline-flex items-center rounded-full border border-[#FF4D00]/40 bg-[#FF4D00]/10 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FF4D00]">
-            Verified Studios & Writers
-          </span>
-          <h1 className="mt-3 font-display text-3xl lg:text-4xl font-bold tracking-[-0.02em] text-[#F4F4F6]">
-            Creators on Primax
-          </h1>
-          <p className="mt-1.5 max-w-2xl text-[14px] text-[#9A9AA6]">
-            Independent AI directors, worldbuilders, and screenwriters launching cinema-grade
-            projects directly to audiences.
-          </p>
-        </div>
+    <div className="container-page pt-28 lg:pt-36">
+      <p className="mb-4 text-sm font-semibold text-primary">Verified Studios & Writers</p>
+      <TextReveal
+        as="h1"
+        text="Creators on Primax"
+        className="max-w-4xl text-5xl leading-[1.02] font-bold tracking-[-0.035em] sm:text-7xl"
+      />
+      <FadeUp delay={0.25}>
+        <p className="mt-5 max-w-xl text-lg text-muted-foreground">
+          Independent AI directors, worldbuilders, and screenwriters launching cinema-grade projects directly to audiences.
+        </p>
+      </FadeUp>
 
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {creators.map((creator) => {
-            const filmCount = films.filter((f) => f.creatorId === creator.id).length;
-            const scriptCount = scripts.filter((s) => s.writerId === creator.id).length;
-            const isFollowing = followedCreatorIds.includes(creator.id);
-
-            return (
-              <article
-                key={creator.id}
-                onClick={() => onSelectCreator(creator.id)}
-                className="group cursor-pointer overflow-hidden rounded-[8px] border border-[#27272F] bg-[#141418] transition-all hover:border-[#FF4D00]/55 hover:bg-[#1E1E24]"
-              >
-                <div className="relative h-28 w-full overflow-hidden bg-[#0A0A0C]">
+      <ul className="mt-14 border-t">
+        {creators.map((creator, i) => {
+          const following = followedCreatorIds.includes(creator.id);
+          const filmCount = films.filter((f) => f.creatorId === creator.id).length;
+          const scriptCount = scripts.filter((s) => s.writerId === creator.id).length;
+          const work = [filmCount && plural(filmCount, 'Film'), scriptCount && plural(scriptCount, 'Script')]
+            .filter(Boolean)
+            .join(' · ');
+          return (
+            <motion.li
+              key={creator.id}
+              className="border-b"
+              initial={{ opacity: 0, y: 24 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.3 }}
+              transition={{ duration: 0.5, delay: i === 0 ? 0.3 : 0, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <article className="group relative grid items-center gap-x-10 gap-y-5 py-7 md:grid-cols-[320px_minmax(0,1fr)_auto]">
+                <div className="aspect-[2/1] overflow-hidden rounded-lg md:aspect-video">
                   <img
                     src={creator.banner}
-                    alt={creator.name}
-                    className="h-full w-full object-cover opacity-70 transition-transform duration-500 group-hover:scale-105"
+                    alt=""
+                    loading="lazy"
+                    className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#141418] via-[#141418]/30 to-transparent" />
                 </div>
-
-                <div className="px-5 pb-5">
-                  <div className="-mt-7 flex items-end justify-between gap-3">
-                    <div className="relative flex h-14 w-14 items-center justify-center rounded-full border-4 border-[#141418] bg-gradient-to-br from-[#FF4D00] to-[#3B82F6] font-mono text-base font-bold text-white shadow-lg">
-                      {creator.avatar}
-                    </div>
+                <div>
+                  <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
                     <button
                       type="button"
-                      onClick={(e) => onToggleFollow(creator.id, e)}
-                      className={`flex h-8 items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-semibold transition-all ${
-                        isFollowing
-                          ? 'border border-[#27272F] bg-[#0A0A0C] text-[#F4F4F6]'
-                          : 'bg-[#F4F4F6] text-[#0A0A0C] hover:bg-white'
-                      }`}
+                      onClick={() => onSelectCreator(creator.id)}
+                      className="text-left transition-colors group-hover:text-primary after:absolute after:inset-0"
                     >
-                      {isFollowing ? (
-                        <>
-                          <UserCheck className="h-3.5 w-3.5 text-[#10B981]" />
-                          Following
-                        </>
-                      ) : (
-                        <>
-                          <UserPlus className="h-3.5 w-3.5" />
-                          Follow
-                        </>
-                      )}
-                    </button>
-                  </div>
-
-                  <div className="mt-3">
-                    <h2 className="flex items-center gap-1.5 font-display text-lg font-bold text-[#F4F4F6]">
                       {creator.name}
-                      {creator.verified && (
-                        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#10B981]/20 text-[#10B981]">
-                          <Check className="h-2.5 w-2.5" />
-                        </span>
-                      )}
-                    </h2>
-                    <div className="mt-0.5 flex items-center gap-2 font-mono text-[11px] text-[#9A9AA6]">
-                      <span>{creator.handle}</span>
-                      <span>·</span>
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="h-3 w-3" />
-                        {creator.location}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {creator.roles.map((role) => (
-                      <span
-                        key={role}
-                        className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] ${
-                          role === 'Scriptwriter'
-                            ? 'bg-[#3B82F6]/15 text-[#3B82F6]'
-                            : 'bg-[#FF4D00]/15 text-[#FF4D00]'
-                        }`}
-                      >
-                        {role}
-                      </span>
-                    ))}
-                  </div>
-
-                  <p className="mt-3 line-clamp-2 text-[13px] leading-relaxed text-[#9A9AA6]">
-                    {creator.bio}
+                    </button>
+                  </h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {creator.handle} · {creator.roles.join(', ')} · {creator.location}
                   </p>
-
-                  <div className="mt-4 flex items-center justify-between border-t border-[#27272F] pt-3.5 font-mono text-[11px] text-[#9A9AA6]">
-                    <span>
-                      {filmCount} Films · {scriptCount} Scripts
+                  <p className="mt-3 line-clamp-2 max-w-xl leading-relaxed text-foreground/85">{creator.bio}</p>
+                </div>
+                <div className="flex items-center justify-between gap-6 md:flex-col md:items-end">
+                  <p className="text-sm text-muted-foreground md:text-right">
+                    <span className="block text-foreground">
+                      {creator.followers.toLocaleString('en-US')} followers
                     </span>
-                    <span className="inline-flex items-center gap-1 text-[#F4F4F6] group-hover:text-[#FF4D00]">
-                      Studio <ArrowRight className="h-3 w-3" />
-                    </span>
-                  </div>
+                    {work}
+                  </p>
+                  <Button
+                    variant={following ? 'secondary' : 'outline'}
+                    className="relative z-10"
+                    onClick={(e) => onToggleFollow(creator.id, e)}
+                  >
+                    {following ? <Check /> : <UserPlus />}
+                    {following ? 'Following' : 'Follow'}
+                  </Button>
                 </div>
               </article>
-            );
-          })}
-        </div>
-      </div>
+            </motion.li>
+          );
+        })}
+      </ul>
     </div>
   );
-};
+}

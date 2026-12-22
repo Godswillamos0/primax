@@ -49,6 +49,8 @@ export interface Film {
   packPrice: number;
   thumbnail: string;
   thumbnailFilter?: string;
+  /** Horizontal focus of the 2:3 poster crop, e.g. '34%' */
+  posterFocus?: string;
   featured?: boolean;
   badge?: string;
   scriptId?: string;

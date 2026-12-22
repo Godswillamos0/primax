@@ -1,17 +1,17 @@
-import React, { useMemo, useState } from 'react';
-import {
-  SlidersHorizontal,
-  X,
-  CheckCircle2,
-  Percent,
-  FileText,
-  Sparkles,
-  RotateCcw,
-  Snowflake,
-} from 'lucide-react';
-import { getCreatorById } from '../data/mockData';
-import { SeasonTheme } from '../config/season';
-import { ScriptItem } from '../types';
+import { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { SlidersHorizontal } from 'lucide-react';
+import { FadeUp } from '@/components/motion/FadeUp';
+import { TextReveal } from '@/components/motion/TextReveal';
+import { ScriptRow } from '@/components/ScriptRow';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Chip } from '@/components/ui/chip';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { NativeSelect } from '@/components/ui/input';
+import { Slider } from '@/components/ui/slider';
+import type { SeasonTheme } from '@/config/season';
+import type { ScriptItem } from '@/types';
 
 interface ScriptMarketplaceScreenProps {
   seasonTheme: SeasonTheme;
@@ -29,11 +29,11 @@ const GENRES: ScriptItem['genre'][] = [
 ];
 const FORMATS: ScriptItem['format'][] = ['Feature', 'Short Film', 'Pilot Episode', 'Ad/Spec'];
 
-export const ScriptMarketplaceScreen: React.FC<ScriptMarketplaceScreenProps> = ({
+export function ScriptMarketplaceScreen({
   seasonTheme,
   scripts,
   onSelectScript,
-}) => {
+}: ScriptMarketplaceScreenProps) {
   const isChristmas = seasonTheme === 'christmas';
   const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
   const [selectedFormats, setSelectedFormats] = useState<string[]>([]);
@@ -74,413 +74,176 @@ export const ScriptMarketplaceScreen: React.FC<ScriptMarketplaceScreenProps> = (
     });
   }, [scripts, onlyHoliday, selectedGenres, selectedFormats, maxPages, maxPrice, onlyProductionReady, licenseType]);
 
-  const FilterPanel = (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <span className="font-display text-sm font-semibold text-[#F4F4F6]">Filter Catalog</span>
-        <button
-          type="button"
-          onClick={resetFilters}
-          className="inline-flex items-center gap-1 font-mono text-[10px] text-[#3B82F6] hover:underline"
-        >
-          <RotateCcw className="h-3 w-3" />
-          Reset
-        </button>
-      </div>
+  const activeCount =
+    selectedFormats.length +
+    Number(maxPages < 120) +
+    Number(maxPrice < 500) +
+    Number(licenseType !== 'all') +
+    Number(onlyProductionReady);
 
-      {/* Special Pinned Filter Chip: Holiday / Winter (Christmas Special) */}
-      {isChristmas && (
-        <button
-          type="button"
-          onClick={() => setOnlyHoliday((v) => !v)}
-          className={`flex w-full items-center justify-center gap-1.5 rounded-full border py-2 font-mono text-[11px] font-semibold transition-all ${
-            onlyHoliday
-              ? 'border-[#D4AF37] bg-[#D4AF37] text-[#090B0E]'
-              : 'border-[#D4AF37]/50 bg-[#D4AF37]/10 text-[#D4AF37] hover:bg-[#D4AF37]/20'
-          }`}
-        >
-          <Snowflake className="h-3.5 w-3.5" />
-          Holiday / Winter
-        </button>
-      )}
-
-      {/* Genre Checkboxes */}
-      <div>
-        <p className="mb-2.5 font-mono text-[10px] uppercase tracking-wider text-[#9A9AA6]">
-          Genre
-        </p>
-        <div className="space-y-2">
-          {GENRES.map((g) => {
-            const checked = selectedGenres.includes(g);
-            return (
-              <label key={g} className="flex cursor-pointer items-center gap-2.5 text-[13px]">
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => toggleItem(selectedGenres, g, setSelectedGenres)}
-                  className="h-3.5 w-3.5 rounded border-[#27272F] bg-[#0A0A0C] accent-[#3B82F6]"
-                />
-                <span className={checked ? 'text-[#F4F4F6]' : 'text-[#9A9AA6]'}>{g}</span>
-              </label>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Format Checkboxes */}
-      <div className="border-t border-[#27272F] pt-5">
-        <p className="mb-2.5 font-mono text-[10px] uppercase tracking-wider text-[#9A9AA6]">
-          Format
-        </p>
-        <div className="space-y-2">
-          {FORMATS.map((fmt) => {
-            const checked = selectedFormats.includes(fmt);
-            return (
-              <label key={fmt} className="flex cursor-pointer items-center gap-2.5 text-[13px]">
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => toggleItem(selectedFormats, fmt, setSelectedFormats)}
-                  className="h-3.5 w-3.5 rounded border-[#27272F] bg-[#0A0A0C] accent-[#3B82F6]"
-                />
-                <span className={checked ? 'text-[#F4F4F6]' : 'text-[#9A9AA6]'}>{fmt}</span>
-              </label>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Page Count Slider */}
-      <div className="border-t border-[#27272F] pt-5">
-        <div className="mb-2 flex items-center justify-between">
-          <p className="font-mono text-[10px] uppercase tracking-wider text-[#9A9AA6]">
-            Max Page Count
-          </p>
-          <span className="font-mono text-[11px] text-[#3B82F6]">{maxPages} pp</span>
-        </div>
-        <input
-          type="range"
-          min={5}
-          max={120}
-          value={maxPages}
-          onChange={(e) => setMaxPages(Number(e.target.value))}
-          className="kinetik-slider w-full"
-        />
-      </div>
-
-      {/* License Type */}
-      <div className="border-t border-[#27272F] pt-5">
-        <p className="mb-2.5 font-mono text-[10px] uppercase tracking-wider text-[#9A9AA6]">
-          License Type
-        </p>
-        <div className="space-y-1.5">
-          {[
-            { id: 'all', label: 'All Licenses' },
-            { id: 'non-exclusive', label: 'Non-Exclusive' },
-            { id: 'exclusive', label: 'Exclusive Rights' },
-            { id: 'corev', label: 'Co-Revenue Share ($0)' },
-          ].map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setLicenseType(opt.id as typeof licenseType)}
-              className={`flex w-full items-center justify-between rounded-[6px] px-2.5 py-1.5 text-[12px] transition-colors ${
-                licenseType === opt.id
-                  ? 'bg-[#3B82F6]/15 text-[#3B82F6] font-medium'
-                  : 'text-[#9A9AA6] hover:bg-[#1E1E24] hover:text-[#F4F4F6]'
-              }`}
-            >
-              <span>{opt.label}</span>
-            </button>
+  const filters = (
+    <div className="space-y-7">
+      <fieldset>
+        <legend className="mb-3 text-sm font-semibold">Format</legend>
+        <div className="space-y-3">
+          {FORMATS.map((fmt) => (
+            <label key={fmt} className="flex cursor-pointer items-center gap-3 text-sm">
+              <Checkbox
+                checked={selectedFormats.includes(fmt)}
+                onCheckedChange={() => toggleItem(selectedFormats, fmt, setSelectedFormats)}
+              />
+              {fmt}
+            </label>
           ))}
         </div>
+      </fieldset>
+
+      <label className="block">
+        <span className="mb-3 block text-sm font-semibold">License Type</span>
+        <NativeSelect value={licenseType} onChange={(e) => setLicenseType(e.target.value as typeof licenseType)}>
+          <option value="all">All Licenses</option>
+          <option value="non-exclusive">Non-Exclusive</option>
+          <option value="exclusive">Exclusive Rights</option>
+          <option value="corev">Co-Revenue Share ($0)</option>
+        </NativeSelect>
+      </label>
+
+      <div>
+        <p className="mb-2 flex justify-between text-sm">
+          <span className="font-semibold">Max Page Count</span>
+          <span className="text-muted-foreground">{maxPages} pp</span>
+        </p>
+        <Slider aria-label="Maximum pages" min={5} max={120} value={[maxPages]} onValueChange={([v]) => setMaxPages(v)} />
       </div>
 
-      {/* Price Range */}
-      <div className="border-t border-[#27272F] pt-5">
-        <div className="mb-2 flex items-center justify-between">
-          <p className="font-mono text-[10px] uppercase tracking-wider text-[#9A9AA6]">
-            Price Range
-          </p>
-          <span className="font-mono text-[11px] text-[#3B82F6]">Up to ${maxPrice}</span>
-        </div>
-        <input
-          type="range"
+      <div>
+        <p className="mb-2 flex justify-between text-sm">
+          <span className="font-semibold">Price Range</span>
+          <span className="text-muted-foreground">Up to ${maxPrice}</span>
+        </p>
+        <Slider
+          aria-label="Maximum price"
           min={25}
           max={500}
           step={25}
-          value={maxPrice}
-          onChange={(e) => setMaxPrice(Number(e.target.value))}
-          className="kinetik-slider w-full"
+          value={[maxPrice]}
+          onValueChange={([v]) => setMaxPrice(v)}
         />
       </div>
 
-      {/* Production Ready Toggle */}
-      <div className="border-t border-[#27272F] pt-5">
-        <label className="flex cursor-pointer items-center justify-between gap-2">
-          <span className="text-[12px] text-[#F4F4F6]">Production Ready Only</span>
-          <input
-            type="checkbox"
-            checked={onlyProductionReady}
-            onChange={(e) => setOnlyProductionReady(e.target.checked)}
-            className="h-4 w-4 accent-[#10B981]"
-          />
-        </label>
-      </div>
+      <label className="flex cursor-pointer items-start gap-3 text-sm">
+        <Checkbox
+          className="mt-0.5"
+          checked={onlyProductionReady}
+          onCheckedChange={(v) => setOnlyProductionReady(v === true)}
+        />
+        <span>
+          Production Ready Only
+          <span className="block text-muted-foreground">Character reference sheets, worldbuilding bibles, or starter storyboards attached.</span>
+        </span>
+      </label>
+
+      <Button variant="secondary" className="w-full" onClick={resetFilters}>
+        Reset Filters
+      </Button>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-[#0A0A0C] pb-24 pt-20 lg:pb-16 lg:pt-24">
-      <div className="mx-auto max-w-[1440px] px-4 lg:px-8">
-        {/* Christmas Special — Holiday Pitch Challenge Banner */}
-        {isChristmas && (
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-[8px] border border-[#38BDF8]/40 bg-gradient-to-r from-[#38BDF8]/12 via-[#12151B] to-[#D4AF37]/12 px-5 py-4">
-            <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#D4AF37]/50 bg-[#D4AF37]/15 text-[#D4AF37]">
-                <Snowflake className="h-5 w-5" />
-              </span>
-              <div>
-                <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#D4AF37]">
-                  Holiday Pitch Challenge · Ice Blue Edition
-                </p>
-                <p className="text-[14px] font-medium text-[#F4F4F6]">
-                  Write a 3-minute Winter Short —{' '}
-                  <span className="text-[#38BDF8] font-semibold">
-                    Zero platform commission through Dec 31.
-                  </span>
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setOnlyHoliday((v) => !v)}
-              className="rounded-full border border-[#38BDF8]/60 bg-[#38BDF8]/15 px-4 py-1.5 font-mono text-[11px] font-semibold text-[#38BDF8] hover:bg-[#38BDF8] hover:text-[#090B0E] transition-colors"
-            >
-              {onlyHoliday ? 'Showing Holiday / Winter' : 'View Winter Scripts'}
-            </button>
-          </div>
-        )}
+    <div className="container-page pt-28 lg:pt-36">
+      <p className="mb-4 text-sm font-semibold text-primary">Script-to-Screen Marketplace</p>
+      <TextReveal
+        as="h1"
+        text="Screenplays Ready for Animation"
+        className="max-w-4xl text-5xl leading-[1.02] font-bold tracking-[-0.035em] sm:text-7xl"
+      />
+      <FadeUp delay={0.25}>
+        <p className="mt-5 max-w-xl text-lg text-muted-foreground">
+          Watermarked previews, clear adaptation rights, and optional co-revenue splits built for AI directors and writers.
+        </p>
+      </FadeUp>
 
-        {/* Header shifted subtly to Script Blue #3B82F6 (or Ice Blue #38BDF8 in Christmas Special) */}
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-[#27272F] pb-6">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#3B82F6]/40 bg-[#3B82F6]/10 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#3B82F6]">
-              <FileText className="h-3 w-3" />
-              Script-to-Screen Marketplace
-            </span>
-            <h1 className="mt-3 font-display text-3xl lg:text-4xl font-bold tracking-[-0.02em] text-[#F4F4F6]">
-              Screenplays Ready for Animation
-            </h1>
-            <p className="mt-1.5 max-w-2xl text-[14px] text-[#9A9AA6]">
-              Watermarked previews, clear adaptation rights, and optional co-revenue splits built
-              for AI directors and writers.
-            </p>
-          </div>
-          <div className="font-mono text-[12px] text-[#9A9AA6]">
-            <span className="text-[#3B82F6] font-semibold">{filtered.length}</span> SCRIPTS AVAILABLE
-          </div>
-        </div>
-
-        {/* Mobile horizontal chip row + Filters pill opening bottom sheet */}
-        <div className="no-scrollbar mb-5 flex items-center gap-2 overflow-x-auto pb-1 lg:hidden">
-          <button
-            type="button"
-            onClick={() => setMobileFiltersOpen(true)}
-            className="flex shrink-0 items-center gap-1.5 rounded-full border border-[#3B82F6]/60 bg-[#3B82F6]/15 px-3.5 py-1.5 text-[12px] font-semibold text-[#3B82F6]"
+      {isChristmas && (
+        <FadeUp
+          delay={0.35}
+          className="mt-10 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-primary px-6 py-5 text-primary-foreground"
+        >
+          <p>
+            <span className="block text-sm font-semibold">Holiday Pitch Challenge</span>
+            <span className="block text-lg font-bold">Write a 3-minute Winter Short — Zero platform commission through Dec 31.</span>
+          </p>
+          <Button
+            className="bg-primary-foreground text-foreground hover:bg-primary-foreground/85"
+            onClick={() => setOnlyHoliday((v) => !v)}
           >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            Filters
-          </button>
-          {isChristmas && (
-            <button
-              type="button"
-              onClick={() => setOnlyHoliday((v) => !v)}
-              className={`flex shrink-0 items-center gap-1 rounded-full border px-3.5 py-1.5 font-mono text-[11px] font-semibold transition-colors ${
-                onlyHoliday
-                  ? 'border-[#D4AF37] bg-[#D4AF37] text-[#090B0E]'
-                  : 'border-[#D4AF37]/55 bg-[#D4AF37]/10 text-[#D4AF37]'
-              }`}
+            {onlyHoliday ? 'Showing Holiday / Winter' : 'View Winter Scripts'}
+          </Button>
+        </FadeUp>
+      )}
+
+      <div className="mt-12 flex items-center gap-3 border-b pb-5">
+        <Button variant="outline" className="lg:hidden" onClick={() => setMobileFiltersOpen(true)}>
+          <SlidersHorizontal /> Filters{activeCount > 0 && ` (${activeCount})`}
+        </Button>
+        <div className="no-scrollbar flex gap-2 overflow-x-auto sm:gap-3">
+          {GENRES.filter((g) => scripts.some((s) => s.genre === g)).map((g) => (
+            <Chip
+              key={g}
+              selected={selectedGenres.includes(g)}
+              onClick={() => toggleItem(selectedGenres, g, setSelectedGenres)}
             >
-              <Snowflake className="h-3 w-3" />
-              Holiday / Winter
-            </button>
-          )}
-          {FORMATS.map((fmt) => {
-            const active = selectedFormats.includes(fmt);
-            return (
-              <button
-                key={fmt}
-                type="button"
-                onClick={() => toggleItem(selectedFormats, fmt, setSelectedFormats)}
-                className={`shrink-0 rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition-colors ${
-                  active
-                    ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
-                    : 'border-[#27272F] bg-[#141418] text-[#9A9AA6]'
-                }`}
-              >
-                {fmt}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => setOnlyProductionReady((v) => !v)}
-            className={`shrink-0 rounded-full border px-3.5 py-1.5 text-[12px] font-medium ${
-              onlyProductionReady
-                ? 'border-[#10B981] bg-[#10B981]/20 text-[#10B981]'
-                : 'border-[#27272F] bg-[#141418] text-[#9A9AA6]'
-            }`}
-          >
-            Production Ready
-          </button>
-        </div>
-
-        <div className="flex gap-8">
-          {/* Desktop Left Filter Sidebar (240px) */}
-          <aside className="hidden lg:block w-[240px] shrink-0">
-            <div className="sticky top-24 rounded-[8px] border border-[#27272F] bg-[#141418] p-5">
-              {FilterPanel}
-            </div>
-          </aside>
-
-          {/* Main Grid (3 columns desktop, single-column feed mobile) */}
-          <div className="min-w-0 flex-1">
-            {filtered.length === 0 ? (
-              <div className="rounded-[8px] border border-[#27272F] bg-[#141418] p-14 text-center">
-                <p className="text-[#9A9AA6]">No scripts match your current filters.</p>
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="mt-4 rounded-[6px] bg-[#3B82F6] px-4 py-2 text-[13px] font-semibold text-white"
-                >
-                  Reset Filters
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-                {filtered.map((script) => {
-                  const writer = getCreatorById(script.writerId);
-                  return (
-                    <article
-                      key={script.id}
-                      onClick={() => onSelectScript(script.id)}
-                      className="group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-[8px] border border-[#27272F] bg-[#141418] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#3B82F6]/65 hover:bg-[#1E1E24]"
-                    >
-                      {/* Minimalist Script Cover Header Spine */}
-                      <div className="flex items-center justify-between border-b border-[#27272F]/80 bg-[#0A0A0C]/60 px-5 py-3">
-                        <span className="rounded-full bg-[#3B82F6]/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#3B82F6]">
-                          {script.format}
-                        </span>
-                        <span className="font-mono text-[11px] text-[#9A9AA6]">
-                          {script.pageCount} PAGES
-                        </span>
-                      </div>
-
-                      {/* Script Cover Page Body */}
-                      <div className="flex flex-1 flex-col p-6">
-                        <p className="font-mono text-[10px] uppercase tracking-widest text-[#9A9AA6]">
-                          {script.genre}
-                        </p>
-                        <h3 className="mt-2 font-display text-[20px] font-bold leading-snug text-[#F4F4F6] group-hover:text-[#3B82F6] transition-colors">
-                          {script.title}
-                        </h3>
-                        <p className="mt-1 font-script text-[12px] text-[#9A9AA6]">
-                          written by <span className="text-[#F4F4F6]">{writer.name}</span>
-                        </p>
-
-                        {/* Minimal script cover page rule */}
-                        <div className="my-4 h-[1px] w-12 bg-[#3B82F6]/50" />
-
-                        <p className="line-clamp-3 text-[13px] leading-relaxed text-[#C4C4CE]">
-                          {script.logline}
-                        </p>
-
-                        {/* Badges */}
-                        <div className="mt-5 flex flex-wrap gap-1.5">
-                          {script.productionReady && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-[#10B981]/40 bg-[#10B981]/10 px-2.5 py-0.5 font-mono text-[10px] text-[#10B981]">
-                              <CheckCircle2 className="h-3 w-3" />
-                              Production Ready
-                            </span>
-                          )}
-                          {script.coRevenueShare && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-[#3B82F6]/40 bg-[#3B82F6]/10 px-2.5 py-0.5 font-mono text-[10px] text-[#3B82F6]">
-                              <Percent className="h-3 w-3" />
-                              Co-Rev {script.coRevenuePercent}%
-                            </span>
-                          )}
-                          {script.exclusiveSold && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-[#27272F] bg-[#0A0A0C] px-2.5 py-0.5 font-mono text-[10px] text-[#9A9AA6]">
-                              Exclusive Sold
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Cover Footer Pricing */}
-                      <div className="flex items-center justify-between border-t border-[#27272F]/80 bg-[#0A0A0C]/40 px-5 py-3.5">
-                        <span className="font-mono text-[10px] text-[#9A9AA6]">
-                          {script.licenseCount} ADAPTATIONS
-                        </span>
-                        <div className="text-right">
-                          <span className="font-mono text-[14px] font-semibold text-[#F4F4F6]">
-                            ${script.nonExclusivePrice}
-                          </span>
-                          <span className="ml-1.5 font-mono text-[10px] text-[#9A9AA6]">
-                            / ${script.exclusivePrice} excl.
-                          </span>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Production Ready callout */}
-            <div className="mt-8 flex flex-wrap items-center gap-3 rounded-[8px] border border-[#10B981]/25 bg-[#10B981]/[0.05] px-5 py-4 text-[13px] text-[#D4D4DC]">
-              <Sparkles className="h-4 w-4 shrink-0 text-[#10B981]" />
-              <span>
-                Scripts tagged <strong className="text-[#10B981]">Production Ready</strong> include
-                character reference sheets, worldbuilding bibles, or starter storyboards attached.
-              </span>
-            </div>
-          </div>
+              {g}
+            </Chip>
+          ))}
         </div>
       </div>
 
-      {/* Mobile Slide-Up Filter Bottom Sheet */}
-      {mobileFiltersOpen && (
-        <div
-          className="fixed inset-0 z-[90] flex items-end bg-black/75 backdrop-blur-sm lg:hidden"
-          onClick={() => setMobileFiltersOpen(false)}
-        >
-          <div
-            className="animate-sheet max-h-[85vh] w-full overflow-y-auto rounded-t-[16px] border-t border-[#27272F] bg-[#141418] p-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-4 flex items-center justify-between">
-              <span className="font-display text-base font-bold text-[#F4F4F6]">Filters</span>
-              <button
-                type="button"
-                onClick={() => setMobileFiltersOpen(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-[6px] text-[#9A9AA6] hover:bg-[#1E1E24]"
-              >
-                <X className="h-4 w-4" />
-              </button>
+      <div className="grid gap-14 lg:grid-cols-[230px_minmax(0,1fr)]">
+        <aside className="hidden pt-8 lg:block">
+          <div className="sticky top-28">{filters}</div>
+        </aside>
+        <div>
+          <p aria-live="polite" className="py-4 text-sm text-muted-foreground lg:pt-8">
+            {filtered.length} SCRIPTS AVAILABLE
+          </p>
+          {filtered.length === 0 ? (
+            <div className="rounded-xl border border-dashed px-6 py-16 text-center">
+              <p className="text-lg font-semibold">No scripts match your current filters.</p>
+              <Button variant="secondary" className="mt-5" onClick={resetFilters}>
+                Reset Filters
+              </Button>
             </div>
-            {FilterPanel}
-            <button
-              type="button"
-              onClick={() => setMobileFiltersOpen(false)}
-              className="mt-6 h-11 w-full rounded-[6px] bg-[#3B82F6] font-display text-[14px] font-semibold text-white"
-            >
-              Show {filtered.length} Scripts
-            </button>
-          </div>
+          ) : (
+            <ul className="border-t">
+              <AnimatePresence initial={false} mode="popLayout">
+                {filtered.map((s) => (
+                  <motion.div
+                    key={s.id}
+                    layout="position"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.25 }}
+                  >
+                    <ScriptRow script={s} onSelect={onSelectScript} />
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </ul>
+          )}
         </div>
-      )}
+      </div>
+
+      <Dialog open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
+        <DialogContent title="Filters">
+          <div className="overflow-y-auto px-6 pb-6">
+            {filters}
+            <Button className="mt-3 w-full" onClick={() => setMobileFiltersOpen(false)}>
+              Show {filtered.length} Scripts
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
-};
+}
