@@ -1,22 +1,17 @@
-import React, { useState } from 'react';
-import {
-  UploadCloud,
-  Check,
-  Search,
-  ChevronLeft,
-  ChevronRight,
-  Sparkles,
-  FileText,
-  Film as FilmIcon,
-  Image as ImageIcon,
-  Rocket,
-  X,
-  Snowflake,
-  Percent,
-} from 'lucide-react';
-import { ALL_TOOLS, getCreatorById } from '../data/mockData';
-import { SeasonTheme } from '../config/season';
-import { Film, ScriptItem } from '../types';
+import { useEffect, useState } from 'react';
+import { Check, FileVideo, Loader2, Search, Star, UploadCloud, X } from 'lucide-react';
+import { motion } from 'motion/react';
+import { FadeUp } from '@/components/motion/FadeUp';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Chip } from '@/components/ui/chip';
+import { Field, Input, NativeSelect, Textarea } from '@/components/ui/input';
+import { Slider } from '@/components/ui/slider';
+import { Switch } from '@/components/ui/switch';
+import type { SeasonTheme } from '@/config/season';
+import { ALL_TOOLS, getCreatorById } from '@/data/mockData';
+import { cn, money, priceLabel } from '@/lib/utils';
+import type { Film, ScriptItem } from '@/types';
 
 interface UploadWizardScreenProps {
   seasonTheme: SeasonTheme;
@@ -25,26 +20,20 @@ interface UploadWizardScreenProps {
   onCancel: () => void;
 }
 
-const STEPS = [
-  '1. Media',
-  '2. Details',
-  '3. Rights & Split',
-  '4. Pricing',
-  '5. Publish',
-];
+const STEPS = ['Media', 'Details', 'Rights & Split', 'Pricing', 'Publish'];
 
-export const UploadWizardScreen: React.FC<UploadWizardScreenProps> = ({
+export function UploadWizardScreen({
   seasonTheme,
   scripts,
   onPublishFilm,
   onCancel,
-}) => {
+}: UploadWizardScreenProps) {
   const isChristmas = seasonTheme === 'christmas';
   const [step, setStep] = useState(0);
   const [videoFile, setVideoFile] = useState<string | null>('glass_horizon_master_4k.mov');
   const [trailerFile, setTrailerFile] = useState<string | null>('trailer_42s_prores.mp4');
   const [thumbFile, setThumbFile] = useState<string>('/images/zero-g-archive.jpg');
-  const [posterFile, setPosterFile] = useState<string>('/images/glass-horizon.jpg');
+  const [posterFocus, setPosterFocus] = useState('58%');
 
   const [title, setTitle] = useState('Signal Over Meridian');
   const [logline, setLogline] = useState(
@@ -108,6 +97,7 @@ export const UploadWizardScreen: React.FC<UploadWizardScreenProps> = ({
       downloadPrice,
       packPrice,
       thumbnail: thumbFile,
+      posterFocus,
       scriptId: attachedScriptId ?? undefined,
       tools: selectedTools.length ? selectedTools : ['Kling 1.6'],
       chapters: [
@@ -128,614 +118,406 @@ export const UploadWizardScreen: React.FC<UploadWizardScreenProps> = ({
     }, 900);
   };
 
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [step]);
+
+  const last = step === STEPS.length - 1;
+  const next = () => (last ? handlePublish() : setStep((s) => s + 1));
+
+  const headings = [
+    ['Upload Media Assets', 'Drop your cinema master, trailer cut, widescreen thumbnail, and vertical poster.'],
+    ['Film Details & AI Production Stack', 'Watch the live storefront preview card update as you type.'],
+    ['Rights & Automated Revenue Split', 'Search and attach a licensed Primax screenplay to automatically lock in the agreed revenue-share split on every sale.'],
+    ['Monetization & Pricing Tiers', 'Set stream unlock, DRM-free 4K download, and Production Pack pricing.'],
+    ['Ready to Premiere', 'Confirm your release metadata and revenue splits before going live.'],
+  ];
+
   return (
-    <div className="min-h-screen bg-[#0A0A0C] pb-28 pt-16 lg:pb-16">
-      {/* Mobile thin progress bar along top edge */}
-      <div className="fixed top-16 left-0 right-0 z-40 h-1 bg-[#141418] lg:hidden">
-        <div
-          className="h-full bg-[#FF4D00] transition-all duration-300"
-          style={{ width: `${((step + 1) / STEPS.length) * 100}%` }}
-        />
+    <div className="container-page pt-24 pb-28 lg:pt-32 lg:pb-20">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <p className="mb-2 text-sm font-semibold text-primary">Launch Wizard</p>
+          <h1 className="text-3xl font-bold tracking-[-0.03em] sm:text-5xl">Launch Your Release</h1>
+        </div>
+        <Button variant="ghost" onClick={onCancel}>
+          <X /> Exit Wizard
+        </Button>
       </div>
 
-      <div className="mx-auto max-w-[1320px] px-4 py-6 lg:px-8 lg:py-10">
-        {/* Top Progress Stepper (Desktop) */}
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="font-mono text-[10px] uppercase tracking-widest text-[#FF4D00]">
-              Upload & Launch Wizard
-            </p>
-            <h1 className="mt-1 font-display text-2xl lg:text-3xl font-bold text-[#F4F4F6]">
-              Launch Your Release
-            </h1>
-          </div>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="flex h-9 items-center gap-1.5 rounded-[6px] border border-[#27272F] bg-[#141418] px-3 text-[12px] text-[#9A9AA6] hover:text-[#F4F4F6]"
-          >
-            <X className="h-3.5 w-3.5" />
-            Exit Wizard
-          </button>
-        </div>
+      <ol className="mt-8 grid grid-cols-5 gap-2 sm:gap-4">
+        {STEPS.map((label, i) => (
+          <li key={label}>
+            <button
+              type="button"
+              disabled={i > step + 1}
+              aria-current={i === step ? 'step' : undefined}
+              onClick={() => setStep(i)}
+              className="block w-full rounded-sm text-left disabled:cursor-default"
+            >
+              <span className="block h-1 overflow-hidden rounded-full bg-secondary">
+                <motion.span
+                  className="block h-full origin-left bg-primary"
+                  initial={false}
+                  animate={{ scaleX: i <= step ? 1 : 0 }}
+                  transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                />
+              </span>
+              <span className={cn('mt-2.5 block text-xs font-medium sm:text-sm', i === step ? '' : 'text-muted-foreground')}>
+                {label}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
 
-        {/* Desktop Stepper Row */}
-        <div className="mb-8 hidden lg:flex items-center justify-between rounded-[8px] border border-[#27272F] bg-[#141418] p-2">
-          {STEPS.map((label, idx) => {
-            const active = step === idx;
-            const done = step > idx;
-            return (
-              <button
-                key={label}
-                type="button"
-                onClick={() => idx <= step + 1 && setStep(idx)}
-                className={`flex flex-1 items-center justify-center gap-2 rounded-[6px] py-2.5 text-[12px] font-medium transition-all ${
-                  active
-                    ? 'bg-[#FF4D00] text-white shadow'
-                    : done
-                      ? 'text-[#10B981]'
-                      : 'text-[#9A9AA6] hover:text-[#F4F4F6]'
-                }`}
-              >
-                {done && <Check className="h-3.5 w-3.5" />}
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
+      <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_240px] lg:gap-20">
+        <FadeUp key={step} className="max-w-2xl">
+          <h2 className="text-2xl font-bold tracking-tight">{headings[step][0]}</h2>
+          <p className="mt-1 text-muted-foreground">{headings[step][1]}</p>
 
-        {/* Layout: Centered 720px form + Right Live Card Preview panel */}
-        <div className="flex flex-col xl:flex-row items-start justify-center gap-8">
-          <div className="w-full max-w-[720px] flex-1 rounded-[8px] border border-[#27272F] bg-[#141418] p-5 sm:p-7 space-y-6">
-            {published ? (
-              <div className="py-12 text-center space-y-4">
-                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#10B981]/15">
-                  <Rocket className="h-8 w-8 text-[#10B981]" />
-                </div>
-                <h2 className="font-display text-2xl font-bold text-[#F4F4F6]">
-                  Premiere Published Live!
-                </h2>
-                <p className="text-[14px] text-[#9A9AA6]">
-                  <strong className="text-[#F4F4F6]">{title}</strong> is now streaming on the Primax Cinema storefront.
-                </p>
-              </div>
-            ) : (
+          <div className="mt-8 space-y-6">
+            {step === 0 && (
               <>
-                {/* STEP 1: MEDIA */}
-                {step === 0 && (
-                  <div className="space-y-5">
-                    <div>
-                      <h2 className="font-display text-xl font-bold text-[#F4F4F6]">
-                        1. Upload Media Assets
-                      </h2>
-                      <p className="mt-1 text-[13px] text-[#9A9AA6]">
-                        Drop your cinema master, trailer cut, widescreen thumbnail, and vertical poster.
-                      </p>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      {/* Main Video */}
-                      <label className="group flex cursor-pointer flex-col items-center justify-center rounded-[8px] border border-dashed border-[#27272F] bg-[#0A0A0C] p-6 text-center transition-colors hover:border-[#FF4D00]/70">
-                        <FilmIcon className="h-7 w-7 text-[#FF4D00] mb-2" />
-                        <p className="text-[13px] font-semibold text-[#F4F4F6]">Main Video File</p>
-                        <p className="mt-1 font-mono text-[10px] text-[#9A9AA6]">
-                          MP4 / MOV ProRes up to 4K
-                        </p>
-                        {videoFile && (
-                          <span className="mt-2.5 inline-flex items-center gap-1 rounded-full bg-[#10B981]/15 px-2.5 py-0.5 font-mono text-[10px] text-[#10B981]">
-                            <Check className="h-3 w-3" /> {videoFile}
-                          </span>
-                        )}
-                        <input
-                          type="file"
-                          className="hidden"
-                          onChange={(e) => setVideoFile(e.target.files?.[0]?.name ?? videoFile)}
-                        />
-                      </label>
-
-                      {/* Trailer */}
-                      <label className="group flex cursor-pointer flex-col items-center justify-center rounded-[8px] border border-dashed border-[#27272F] bg-[#0A0A0C] p-6 text-center transition-colors hover:border-[#FF4D00]/70">
-                        <UploadCloud className="h-7 w-7 text-[#3B82F6] mb-2" />
-                        <p className="text-[13px] font-semibold text-[#F4F4F6]">Trailer Preview</p>
-                        <p className="mt-1 font-mono text-[10px] text-[#9A9AA6]">
-                          30–60s hero auto-play loop
-                        </p>
-                        {trailerFile && (
-                          <span className="mt-2.5 inline-flex items-center gap-1 rounded-full bg-[#10B981]/15 px-2.5 py-0.5 font-mono text-[10px] text-[#10B981]">
-                            <Check className="h-3 w-3" /> {trailerFile}
-                          </span>
-                        )}
-                        <input
-                          type="file"
-                          className="hidden"
-                          onChange={(e) => setTrailerFile(e.target.files?.[0]?.name ?? trailerFile)}
-                        />
-                      </label>
-
-                      {/* 16:9 Thumbnail */}
-                      <div className="rounded-[8px] border border-dashed border-[#27272F] bg-[#0A0A0C] p-4 space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[#F4F4F6]">
-                            <ImageIcon className="h-4 w-4 text-[#FF4D00]" />
-                            16:9 Thumbnail
-                          </span>
-                          <span className="font-mono text-[10px] text-[#9A9AA6]">1920×1080</span>
-                        </div>
-                        <div className="grid grid-cols-3 gap-1.5">
-                          {[
-                            '/images/zero-g-archive.jpg',
-                            '/images/obelisk-sun.jpg',
-                            '/images/vermilion-dome.jpg',
-                          ].map((img) => (
-                            <button
-                              key={img}
-                              type="button"
-                              onClick={() => setThumbFile(img)}
-                              className={`overflow-hidden rounded-[4px] border-2 ${
-                                thumbFile === img ? 'border-[#FF4D00]' : 'border-transparent opacity-60 hover:opacity-100'
-                              }`}
-                            >
-                              <img src={img} alt="preset" className="aspect-video w-full object-cover" />
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* 2:3 Poster */}
-                      <div className="rounded-[8px] border border-dashed border-[#27272F] bg-[#0A0A0C] p-4 space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[#F4F4F6]">
-                            <ImageIcon className="h-4 w-4 text-[#3B82F6]" />
-                            2:3 Vertical Poster
-                          </span>
-                          <span className="font-mono text-[10px] text-[#9A9AA6]">1000×1500</span>
-                        </div>
-                        <div className="grid grid-cols-3 gap-1.5">
-                          {[
-                            '/images/glass-horizon.jpg',
-                            '/images/iron-requiem.jpg',
-                            '/images/sunken-choir.jpg',
-                          ].map((img) => (
-                            <button
-                              key={img}
-                              type="button"
-                              onClick={() => setPosterFile(img)}
-                              className={`overflow-hidden rounded-[4px] border-2 ${
-                                posterFile === img ? 'border-[#3B82F6]' : 'border-transparent opacity-60 hover:opacity-100'
-                              }`}
-                            >
-                              <img src={img} alt="poster preset" className="aspect-[2/3] w-full object-cover" />
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* STEP 2: DETAILS */}
-                {step === 1 && (
-                  <div className="space-y-4">
-                    <div>
-                      <h2 className="font-display text-xl font-bold text-[#F4F4F6]">
-                        2. Film Details & AI Production Stack
-                      </h2>
-                      <p className="mt-1 text-[13px] text-[#9A9AA6]">
-                        Watch the live storefront preview card update as you type.
-                      </p>
-                    </div>
-
-                    <label className="block space-y-1.5">
-                      <span className="text-[12px] font-medium text-[#9A9AA6]">Film Title</span>
-                      <input
-                        value={title}
-                        onChange={(e) => setTitle(e.target.value)}
-                        className="h-12 w-full rounded-[8px] border border-[#27272F] bg-[#0A0A0C] px-3.5 text-[14px] text-[#F4F4F6] focus:border-[#FF4D00] focus:outline-none"
-                      />
-                    </label>
-
-                    <label className="block space-y-1.5">
-                      <span className="text-[12px] font-medium text-[#9A9AA6]">Logline (2 lines)</span>
-                      <textarea
-                        rows={3}
-                        value={logline}
-                        onChange={(e) => setLogline(e.target.value)}
-                        className="w-full rounded-[8px] border border-[#27272F] bg-[#0A0A0C] p-3.5 text-[14px] text-[#F4F4F6] focus:border-[#FF4D00] focus:outline-none"
-                      />
-                    </label>
-
-                    <div className="grid grid-cols-2 gap-4">
-                      <label className="block space-y-1.5">
-                        <span className="text-[12px] font-medium text-[#9A9AA6]">Genre</span>
-                        <select
-                          value={genre}
-                          onChange={(e) => setGenre(e.target.value)}
-                          className="h-11 w-full rounded-[8px] border border-[#27272F] bg-[#0A0A0C] px-3 text-[13px] text-[#F4F4F6] focus:border-[#FF4D00] focus:outline-none"
-                        >
-                          <option>Sci-Fi</option>
-                          <option>Cyberpunk</option>
-                          <option>Afrofuturism</option>
-                          <option>Thriller</option>
-                          <option>Drama</option>
-                        </select>
-                      </label>
-                      <label className="block space-y-1.5">
-                        <span className="text-[12px] font-medium text-[#9A9AA6]">Runtime</span>
-                        <input
-                          value={runtime}
-                          onChange={(e) => setRuntime(e.target.value)}
-                          className="h-11 w-full rounded-[8px] border border-[#27272F] bg-[#0A0A0C] px-3 font-mono text-[13px] text-[#F4F4F6] focus:border-[#FF4D00] focus:outline-none"
-                        />
-                      </label>
-                    </div>
-
-                    <div className="space-y-2 pt-1">
-                      <span className="text-[12px] font-medium text-[#9A9AA6]">
-                        AI Models & Tools Used
-                      </span>
-                      <div className="flex flex-wrap gap-2">
-                        {ALL_TOOLS.map((tool) => {
-                          const active = selectedTools.includes(tool);
-                          return (
-                            <button
-                              key={tool}
-                              type="button"
-                              onClick={() => toggleTool(tool)}
-                              className={`rounded-full border px-3 py-1 font-mono text-[11px] transition-colors ${
-                                active
-                                  ? 'border-[#FF4D00] bg-[#FF4D00]/15 text-[#FF4D00]'
-                                  : 'border-[#27272F] bg-[#0A0A0C] text-[#9A9AA6] hover:text-[#F4F4F6]'
-                              }`}
-                            >
-                              {tool}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* STEP 3: RIGHTS & SPLIT (Attach Kinetik Script!) */}
-                {step === 2 && (
-                  <div className="space-y-5">
-                    <div>
-                      <h2 className="font-display text-xl font-bold text-[#F4F4F6]">
-                        3. Rights & Automated Revenue Split
-                      </h2>
-                      <p className="mt-1 text-[13px] text-[#9A9AA6]">
-                        Search and attach a licensed Primax screenplay to automatically lock in the
-                        agreed revenue-share split on every sale.
-                      </p>
-                    </div>
-
-                    <div className="relative">
-                      <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-[#9A9AA6]" />
-                      <input
-                        value={scriptSearch}
-                        onChange={(e) => setScriptSearch(e.target.value)}
-                        placeholder="Search licensed Primax scripts to attach..."
-                        className="h-11 w-full rounded-[8px] border border-[#27272F] bg-[#0A0A0C] pl-10 pr-4 text-[13px] text-[#F4F4F6] focus:border-[#3B82F6] focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
-                      <button
-                        type="button"
-                        onClick={() => setAttachedScriptId(null)}
-                        className={`flex w-full items-center justify-between rounded-[8px] border p-3 text-left text-[13px] ${
-                          attachedScriptId === null
-                            ? 'border-[#FF4D00] bg-[#FF4D00]/10 text-[#F4F4F6]'
-                            : 'border-[#27272F] bg-[#0A0A0C] text-[#9A9AA6]'
-                        }`}
-                      >
-                        <span>Original Screenplay (No external split)</span>
-                        <span className="font-mono text-[11px]">0% split</span>
-                      </button>
-
-                      {filteredScripts.map((s) => {
-                        const selected = attachedScriptId === s.id;
-                        const writer = getCreatorById(s.writerId);
-                        return (
-                          <button
-                            key={s.id}
-                            type="button"
-                            onClick={() => setAttachedScriptId(s.id)}
-                            className={`flex w-full items-center justify-between gap-3 rounded-[8px] border p-3 text-left transition-colors ${
-                              selected
-                                ? 'border-[#3B82F6] bg-[#3B82F6]/12'
-                                : 'border-[#27272F] bg-[#0A0A0C] hover:border-[#3A3A46]'
-                            }`}
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <FileText className="h-4 w-4 shrink-0 text-[#3B82F6]" />
-                              <div className="min-w-0">
-                                <p className="truncate font-display text-[14px] font-semibold text-[#F4F4F6]">
-                                  {s.title}
-                                </p>
-                                <p className="font-mono text-[10px] text-[#9A9AA6]">
-                                  {writer.name} · {s.format} · {s.pageCount} pp
-                                </p>
-                              </div>
-                            </div>
-                            <span className="shrink-0 rounded-full bg-[#3B82F6]/15 px-2.5 py-0.5 font-mono text-[10px] text-[#3B82F6]">
-                              {s.coRevenuePercent ?? 20}% locked
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Locked Split Breakdown Preview */}
-                    <div className="rounded-[8px] border border-[#27272F] bg-[#0A0A0C] p-4 space-y-2.5">
-                      <p className="font-mono text-[10px] uppercase tracking-wider text-[#9A9AA6]">
-                        Locked Per-Sale Payout Split
-                      </p>
-                      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[#1E1E24]">
-                        <div className="h-full bg-[#10B981]" style={{ width: `${creatorPct}%` }} />
-                        {writerSplitPct > 0 && (
-                          <div className="h-full bg-[#3B82F6]" style={{ width: `${writerSplitPct}%` }} />
-                        )}
-                        <div className="h-full bg-[#9A9AA6]/50" style={{ width: `${platformPct}%` }} />
-                      </div>
-                      <div className="flex flex-wrap justify-between gap-2 font-mono text-[11px]">
-                        <span className="text-[#10B981]">You (Director): {creatorPct}%</span>
-                        {writerSplitPct > 0 && (
-                          <span className="text-[#3B82F6]">Scriptwriter: {writerSplitPct}%</span>
-                        )}
-                        <span className="text-[#9A9AA6]">Platform Fee: {platformPct}%</span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* STEP 4: PRICING */}
-                {step === 3 && (
-                  <div className="space-y-5">
-                    <div>
-                      <h2 className="font-display text-xl font-bold text-[#F4F4F6]">
-                        4. Monetization & Pricing Tiers
-                      </h2>
-                      <p className="mt-1 text-[13px] text-[#9A9AA6]">
-                        Set stream unlock, DRM-free 4K download, and Production Pack pricing.
-                      </p>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      {[
-                        { label: 'Stream Unlock ($)', val: streamPrice, set: setStreamPrice, hint: '0 = Free screening' },
-                        { label: '4K Download ($)', val: downloadPrice, set: setDownloadPrice, hint: 'ProRes + MP4' },
-                        { label: 'Production Pack ($)', val: packPrice, set: setPackPrice, hint: 'Prompts + LUTs' },
-                      ].map((field) => (
-                        <label
-                          key={field.label}
-                          className="rounded-[8px] border border-[#27272F] bg-[#0A0A0C] p-4 space-y-2"
-                        >
-                          <span className="block text-[12px] font-medium text-[#F4F4F6]">
-                            {field.label}
-                          </span>
-                          <input
-                            type="number"
-                            min={0}
-                            step={0.5}
-                            value={field.val}
-                            onChange={(e) => field.set(Number(e.target.value))}
-                            className="h-11 w-full rounded-[6px] border border-[#27272F] bg-[#141418] px-3 font-mono text-base font-semibold text-[#F4F4F6] focus:border-[#FF4D00] focus:outline-none"
-                          />
-                          <span className="block font-mono text-[10px] text-[#9A9AA6]">
-                            {field.hint}
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-
-                    {/* Christmas Special Festive Promo Toggles */}
-                    <div className="rounded-[8px] border border-[#D4AF37]/40 bg-[#D4AF37]/[0.06] p-4 space-y-4">
-                      <div className="flex items-center gap-2">
-                        <Snowflake className="h-4 w-4 text-[#D4AF37]" />
-                        <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#D4AF37]">
-                          Christmas Special Promo Tools
-                        </p>
-                      </div>
-
-                      <label className="flex cursor-pointer items-center justify-between gap-3">
-                        <div>
-                          <p className="text-[13px] font-semibold text-[#F4F4F6]">
-                            Include in Christmas Special Bundles
-                          </p>
-                          <p className="text-[11px] text-[#9A9AA6]">
-                            Eligible for curated 30%-off Festive Bundle anthologies on the storefront.
-                          </p>
-                        </div>
-                        <input
-                          type="checkbox"
-                          checked={includeInChristmasBundle}
-                          onChange={(e) => setIncludeInChristmasBundle(e.target.checked)}
-                          className="h-4 w-4 accent-[#D4AF37]"
-                        />
-                      </label>
-
-                      <div className="border-t border-[#252A34] pt-3 space-y-3">
-                        <label className="flex cursor-pointer items-center justify-between gap-3">
-                          <div>
-                            <p className="text-[13px] font-semibold text-[#F4F4F6]">
-                              Offer Holiday Discount (%)
-                            </p>
-                            <p className="text-[11px] text-[#9A9AA6]">
-                              Applies automatically through December 27.
-                            </p>
-                          </div>
-                          <input
-                            type="checkbox"
-                            checked={offerHolidayDiscount}
-                            onChange={(e) => setOfferHolidayDiscount(e.target.checked)}
-                            className="h-4 w-4 accent-[#E11D48]"
-                          />
-                        </label>
-
-                        {offerHolidayDiscount && (
-                          <div className="flex items-center justify-between gap-4 rounded-[6px] border border-[#252A34] bg-[#090B0E] px-3.5 py-2.5">
-                            <div className="flex items-center gap-2">
-                              <Percent className="h-3.5 w-3.5 text-[#E11D48]" />
-                              <input
-                                type="range"
-                                min={5}
-                                max={60}
-                                step={5}
-                                value={holidayDiscountPct}
-                                onChange={(e) => setHolidayDiscountPct(Number(e.target.value))}
-                                className="kinetik-slider w-32 sm:w-44"
-                              />
-                              <span className="font-mono text-[12px] font-semibold text-[#E11D48]">
-                                {holidayDiscountPct}% off
-                              </span>
-                            </div>
-                            <span className="font-mono text-[12px] text-[#10B981]">
-                              Now ${effectiveStreamPrice.toFixed(2)}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* STEP 5: PUBLISH */}
-                {step === 4 && (
-                  <div className="space-y-5">
-                    <div>
-                      <h2 className="font-display text-xl font-bold text-[#F4F4F6]">
-                        5. Ready to Premiere
-                      </h2>
-                      <p className="mt-1 text-[13px] text-[#9A9AA6]">
-                        Confirm your release metadata and revenue splits before going live.
-                      </p>
-                    </div>
-                    <div className="rounded-[8px] border border-[#27272F] bg-[#0A0A0C] p-4 space-y-2.5 text-[13px]">
-                      <div className="flex justify-between">
-                        <span className="text-[#9A9AA6]">Release Title</span>
-                        <span className="font-display font-semibold text-[#F4F4F6]">{title}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-[#9A9AA6]">Stream Price</span>
-                        <span className="font-mono text-[#FF4D00]">
-                          {streamPrice === 0 ? 'FREE' : `$${streamPrice.toFixed(2)}`}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-[#9A9AA6]">Attached Script</span>
-                        <span className="font-mono text-[#3B82F6]">
-                          {attachedScript ? `${attachedScript.title} (${writerSplitPct}%)` : 'Original'}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-[#9A9AA6]">Your Net Share</span>
-                        <span className="font-mono text-[#10B981]">{creatorPct}%</span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Desktop Footer Controls */}
-                <div className="hidden lg:flex items-center justify-between border-t border-[#27272F] pt-5">
-                  <button
-                    type="button"
-                    disabled={step === 0}
-                    onClick={() => setStep((s) => Math.max(0, s - 1))}
-                    className="flex h-10 items-center gap-1.5 rounded-[6px] border border-[#27272F] px-4 text-[13px] font-medium text-[#F4F4F6] disabled:opacity-40 hover:bg-[#1E1E24]"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                    Back
-                  </button>
-                  {step < STEPS.length - 1 ? (
-                    <button
-                      type="button"
-                      onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}
-                      className="flex h-10 items-center gap-1.5 rounded-[6px] bg-[#FF4D00] px-5 font-display text-[13px] font-semibold text-white hover:brightness-110"
-                    >
-                      Next Step
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handlePublish}
-                      className="flex h-10 items-center gap-2 rounded-[6px] bg-[#10B981] px-6 font-display text-[13px] font-semibold text-[#0A0A0C] hover:brightness-110"
-                    >
-                      <Sparkles className="h-4 w-4" />
-                      Publish Premiere Live
-                    </button>
-                  )}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FileDrop
+                    icon={FileVideo}
+                    label="Main Video File"
+                    hint="MP4 / MOV ProRes up to 4K"
+                    file={videoFile}
+                    onFile={setVideoFile}
+                  />
+                  <FileDrop
+                    icon={UploadCloud}
+                    label="Trailer Preview"
+                    hint="30–60s hero auto-play loop"
+                    file={trailerFile}
+                    onFile={setTrailerFile}
+                  />
                 </div>
+                <div>
+                  <p className="text-sm font-medium">16:9 Thumbnail</p>
+                  <div className="mt-2 grid grid-cols-3 gap-3">
+                    {['/images/zero-g-archive.jpg', '/images/obelisk-sun.jpg', '/images/vermilion-dome.jpg'].map((img, i) => (
+                      <button
+                        key={img}
+                        type="button"
+                        aria-label={`Artwork ${i + 1}`}
+                        aria-pressed={thumbFile === img}
+                        onClick={() => setThumbFile(img)}
+                        className={cn(
+                          'aspect-video overflow-hidden rounded-md transition-opacity',
+                          thumbFile === img ? 'ring-2 ring-primary' : 'opacity-60 hover:opacity-100'
+                        )}
+                      >
+                        <img src={img} alt="" className="size-full object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="text-sm font-medium">2:3 Vertical Poster</p>
+                  <p className="text-xs text-muted-foreground">Slide to frame the poster.</p>
+                  <Slider
+                    aria-label="Poster crop"
+                    className="mt-3"
+                    min={0}
+                    max={100}
+                    value={[parseInt(posterFocus, 10)]}
+                    onValueChange={([v]) => setPosterFocus(`${v}%`)}
+                  />
+                </div>
+              </>
+            )}
+
+            {step === 1 && (
+              <>
+                <Field label="Film Title">
+                  <Input value={title} onChange={(e) => setTitle(e.target.value)} />
+                </Field>
+                <Field label="Logline (2 lines)">
+                  <Textarea rows={3} value={logline} onChange={(e) => setLogline(e.target.value)} />
+                </Field>
+                <div className="grid grid-cols-2 gap-4">
+                  <Field label="Genre">
+                    <NativeSelect value={genre} onChange={(e) => setGenre(e.target.value)}>
+                      {['Sci-Fi', 'Cyberpunk', 'Afrofuturism', 'Thriller', 'Drama'].map((g) => (
+                        <option key={g}>{g}</option>
+                      ))}
+                    </NativeSelect>
+                  </Field>
+                  <Field label="Runtime">
+                    <Input value={runtime} onChange={(e) => setRuntime(e.target.value)} />
+                  </Field>
+                </div>
+                <div>
+                  <p className="text-sm font-medium">AI Models & Tools Used</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {ALL_TOOLS.map((tool) => (
+                      <Chip key={tool} className="px-4" selected={selectedTools.includes(tool)} onClick={() => toggleTool(tool)}>
+                        {tool}
+                      </Chip>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {step === 2 && (
+              <>
+                <div className="relative">
+                  <Search className="absolute top-3 left-3 size-4 text-muted-foreground" />
+                  <Input
+                    aria-label="Search scripts"
+                    placeholder="Search licensed Primax scripts to attach..."
+                    className="pl-9"
+                    value={scriptSearch}
+                    onChange={(e) => setScriptSearch(e.target.value)}
+                  />
+                </div>
+                <div role="radiogroup" aria-label="Script" className="max-h-80 overflow-y-auto border-y">
+                  <ScriptOption
+                    title="Original Screenplay (No external split)"
+                    note="0% split"
+                    selected={attachedScriptId === null}
+                    onSelect={() => setAttachedScriptId(null)}
+                  />
+                  {filteredScripts.map((s) => (
+                    <ScriptOption
+                      key={s.id}
+                      title={s.title}
+                      note={`${getCreatorById(s.writerId).name} · ${s.format} · ${s.pageCount} pp · ${s.coRevenuePercent ?? 20}% locked`}
+                      selected={attachedScriptId === s.id}
+                      onSelect={() => setAttachedScriptId(s.id)}
+                    />
+                  ))}
+                </div>
+                <SplitBar creator={creatorPct} writer={writerSplitPct} platform={platformPct} />
+              </>
+            )}
+
+            {step === 3 && (
+              <>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  {[
+                    { label: 'Stream Unlock ($)', val: streamPrice, set: setStreamPrice, hint: '0 = Free screening' },
+                    { label: '4K Download ($)', val: downloadPrice, set: setDownloadPrice, hint: 'ProRes + MP4' },
+                    { label: 'Production Pack ($)', val: packPrice, set: setPackPrice, hint: 'Prompts + LUTs' },
+                  ].map((f) => (
+                    <Field key={f.label} label={f.label} hint={f.hint}>
+                      <Input type="number" min={0} step={0.5} value={f.val} onChange={(e) => f.set(Number(e.target.value))} />
+                    </Field>
+                  ))}
+                </div>
+                {isChristmas && (
+                  <Card className="space-y-5">
+                    <p className="font-semibold">Christmas Special Promo Tools</p>
+                    <SettingSwitch
+                      label="Include in Christmas Special Bundles"
+                      note="Eligible for curated 30%-off Festive Bundle anthologies on the storefront."
+                      checked={includeInChristmasBundle}
+                      onChange={setIncludeInChristmasBundle}
+                    />
+                    <div className="border-t pt-5">
+                      <SettingSwitch
+                        label="Offer Holiday Discount (%)"
+                        note="Applies automatically through December 27."
+                        checked={offerHolidayDiscount}
+                        onChange={setOfferHolidayDiscount}
+                      />
+                      {offerHolidayDiscount && (
+                        <div className="mt-4 flex items-center gap-5 text-sm">
+                          <Slider
+                            aria-label="Holiday discount"
+                            min={5}
+                            max={60}
+                            step={5}
+                            value={[holidayDiscountPct]}
+                            onValueChange={([v]) => setHolidayDiscountPct(v)}
+                          />
+                          <span className="shrink-0 font-semibold">
+                            {holidayDiscountPct}% off · Now {money(effectiveStreamPrice)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </Card>
+                )}
+              </>
+            )}
+
+            {step === 4 && (
+              <>
+                <dl className="border-t">
+                  {[
+                    ['Release Title', title || 'Untitled Release'],
+                    ['Stream Price', priceLabel(streamPrice)],
+                    ...(effectiveStreamPrice !== streamPrice
+                      ? [['Holiday Price', money(effectiveStreamPrice)]]
+                      : []),
+                    ['4K Download', money(downloadPrice)],
+                    ['Production Pack', money(packPrice)],
+                    ['Attached Script', attachedScript ? `${attachedScript.title} (${writerSplitPct}%)` : 'Original'],
+                    ['Your Net Share', `${creatorPct}%`],
+                  ].map(([k, v]) => (
+                    <div key={k} className="flex justify-between gap-6 border-b py-3.5">
+                      <dt className="text-muted-foreground">{k}</dt>
+                      <dd className="text-right font-medium">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <SplitBar creator={creatorPct} writer={writerSplitPct} platform={platformPct} />
               </>
             )}
           </div>
 
-          {/* RIGHT LIVE CARD PREVIEW PANEL */}
-          <aside className="w-full xl:w-[320px] shrink-0 xl:sticky xl:top-24">
-            <p className="mb-3 font-mono text-[10px] uppercase tracking-widest text-[#9A9AA6]">
-              Live Storefront Card Preview
-            </p>
-            <div className="overflow-hidden rounded-[8px] border border-[#27272F] bg-[#141418] shadow-2xl">
-              <div className="relative aspect-video bg-[#0A0A0C]">
-                <img src={thumbFile} alt={title} className="h-full w-full object-cover" />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0A0A0C]/85 via-transparent to-transparent" />
-                <span className="absolute right-2.5 top-2.5 rounded-full bg-black/75 border border-[#27272F] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#F4F4F6]">
-                  {streamPrice === 0 ? 'FREE' : `$${streamPrice.toFixed(2)}`}
-                </span>
-                <span className="absolute bottom-2 right-2.5 font-mono text-[11px] text-[#F4F4F6]">
-                  {runtime}
-                </span>
-              </div>
-              <div className="p-4 space-y-1.5">
-                <h3 className="truncate font-display text-[16px] font-bold text-[#F4F4F6]">
-                  {title || 'Untitled Release'}
-                </h3>
-                <p className="line-clamp-2 text-[12px] text-[#9A9AA6]">{logline}</p>
-                <div className="flex flex-wrap gap-1.5 pt-2">
-                  <span className="rounded-full bg-[#FF4D00]/15 px-2 py-0.5 font-mono text-[10px] text-[#FF4D00]">
-                    {genre}
-                  </span>
-                  {selectedTools.slice(0, 2).map((t) => (
-                    <span
-                      key={t}
-                      className="rounded-full border border-[#27272F] bg-[#0A0A0C] px-2 py-0.5 font-mono text-[10px] text-[#9A9AA6]"
-                    >
-                      {t}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </aside>
-        </div>
-      </div>
+          <div className="fixed inset-x-0 bottom-0 z-40 flex gap-3 border-t bg-background p-4 lg:static lg:mt-10 lg:border-0 lg:p-0">
+            <Button
+              variant="secondary"
+              size="lg"
+              className="flex-1 lg:flex-none"
+              disabled={step === 0 || published}
+              onClick={() => setStep((s) => s - 1)}
+            >
+              Back
+            </Button>
+            <Button size="lg" className="flex-1 lg:flex-none" disabled={published} onClick={next}>
+              {published && <Loader2 className="animate-spin" />}
+              {last ? 'Publish Premiere Live' : 'Next Step'}
+            </Button>
+          </div>
+        </FadeUp>
 
-      {/* Mobile Fixed Back / Next Buttons Pinned to Bottom */}
-      {!published && (
-        <div className="fixed bottom-0 left-0 right-0 z-50 flex items-center gap-3 border-t border-[#27272F] bg-[#0A0A0C]/95 p-3.5 backdrop-blur-xl lg:hidden">
-          <button
-            type="button"
-            disabled={step === 0}
-            onClick={() => setStep((s) => Math.max(0, s - 1))}
-            className="flex h-12 flex-1 items-center justify-center rounded-[6px] border border-[#27272F] bg-[#141418] text-[14px] font-medium text-[#F4F4F6] disabled:opacity-40"
-          >
-            Back
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              step < STEPS.length - 1 ? setStep((s) => s + 1) : handlePublish()
-            }
-            className={`flex h-12 flex-[1.5] items-center justify-center rounded-[6px] font-display text-[14px] font-semibold ${
-              step < STEPS.length - 1
-                ? 'bg-[#FF4D00] text-white'
-                : 'bg-[#10B981] text-[#0A0A0C]'
-            }`}
-          >
-            {step < STEPS.length - 1 ? 'Next' : 'Publish Premiere'}
-          </button>
-        </div>
-      )}
+        <aside className="hidden lg:block">
+          <div className="sticky top-28">
+            <p className="mb-3 text-sm text-muted-foreground">Live Storefront Card Preview</p>
+            <div className="aspect-[2/3] overflow-hidden rounded-lg bg-card">
+              <img src={thumbFile} alt="" className="size-full object-cover" style={{ objectPosition: `${posterFocus} 50%` }} />
+            </div>
+            <p className="mt-3 truncate font-semibold">{title || 'Untitled Release'}</p>
+            <p className="mt-1 flex items-center justify-between text-sm text-muted-foreground">
+              {priceLabel(streamPrice)}
+              <span className="flex items-center gap-1">
+                <Star className="size-3.5" /> New
+              </span>
+            </p>
+          </div>
+        </aside>
+      </div>
     </div>
   );
-};
+}
+
+function FileDrop({
+  icon: Icon,
+  label,
+  hint,
+  file,
+  onFile,
+}: {
+  icon: typeof FileVideo;
+  label: string;
+  hint: string;
+  file: string | null;
+  onFile: (name: string) => void;
+}) {
+  return (
+    <label className="flex cursor-pointer flex-col items-center rounded-lg border border-dashed border-input px-4 py-8 text-center transition-colors focus-within:border-primary hover:border-primary">
+      <Icon className="size-6 text-primary" />
+      <span className="mt-3 font-semibold">{label}</span>
+      <span className="text-sm text-muted-foreground">{hint}</span>
+      {file && (
+        <span className="mt-3 flex max-w-full items-center gap-1.5 text-sm">
+          <Check className="size-4 shrink-0 text-primary" />
+          <span className="truncate">{file}</span>
+        </span>
+      )}
+      <input
+        type="file"
+        accept="video/*"
+        className="sr-only"
+        onChange={(e) => {
+          const name = e.target.files?.[0]?.name;
+          if (name) onFile(name);
+        }}
+      />
+    </label>
+  );
+}
+
+function ScriptOption({
+  title,
+  note,
+  selected,
+  onSelect,
+}: {
+  title: string;
+  note: string;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      onClick={onSelect}
+      className="flex w-full items-center gap-4 border-b px-1 py-3.5 text-left -outline-offset-2 last:border-0 hover:bg-accent/50"
+    >
+      <span className={cn('size-4 shrink-0 rounded-full border-2', selected ? 'border-[5px] border-primary' : 'border-input')} />
+      <span className="min-w-0">
+        <span className="block truncate font-medium">{title}</span>
+        <span className="block text-sm text-muted-foreground">{note}</span>
+      </span>
+    </button>
+  );
+}
+
+function SettingSwitch({
+  label,
+  note,
+  checked,
+  onChange,
+}: {
+  label: string;
+  note: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4">
+      <span>
+        <span className="block text-sm font-semibold">{label}</span>
+        <span className="block text-sm text-muted-foreground">{note}</span>
+      </span>
+      <Switch checked={checked} onCheckedChange={onChange} />
+    </label>
+  );
+}
+
+/** Who gets what from each sale. */
+export function SplitBar({ creator, writer, platform }: { creator: number; writer: number; platform: number }) {
+  const parts = [
+    { label: 'You (Director)', pct: creator, color: 'bg-primary' },
+    ...(writer > 0 ? [{ label: 'Scriptwriter', pct: writer, color: 'bg-foreground' }] : []),
+    { label: 'Platform Fee', pct: platform, color: 'bg-input' },
+  ];
+  return (
+    <div>
+      <p className="text-sm font-medium">Locked Per-Sale Payout Split</p>
+      <div className="mt-3 flex h-3 gap-0.5 overflow-hidden rounded-full">
+        {parts.map((p) => (
+          <motion.div key={p.label} className={p.color} initial={false} animate={{ width: `${p.pct}%` }} />
+        ))}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+        {parts.map((p) => (
+          <span key={p.label} className="flex items-center gap-2">
+            <span className={cn('size-2.5 rounded-full', p.color)} />
+            {p.label}: {p.pct}%
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}

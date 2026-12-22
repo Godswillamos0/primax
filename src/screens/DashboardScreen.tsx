@@ -1,36 +1,31 @@
-import React, { useState } from 'react';
+import { Fragment, useState } from 'react';
 import {
-  LayoutDashboard,
-  Film as FilmIcon,
-  FileText,
-  BarChart3,
-  Wallet,
-  Settings,
-  Menu,
-  X,
-  Plus,
-  TrendingUp,
   ArrowUpRight,
-  CheckCircle2,
-  Clock,
+  BarChart3,
+  Check,
   ChevronDown,
-  ChevronUp,
-  Gift,
-  Layers,
-  Snowflake,
+  FileText,
+  Film as FilmIcon,
+  LayoutDashboard,
+  Menu,
+  Rocket,
+  Settings,
+  Wallet,
 } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-} from 'recharts';
-import { REVENUE_DATA_30D, REVENUE_DATA_90D } from '../data/mockData';
-import { SeasonTheme } from '../config/season';
-import { Film, GiftOrder, ScriptItem, TransactionRecord } from '../types';
+import { motion } from 'motion/react';
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { FadeUp } from '@/components/motion/FadeUp';
+import { PosterImage } from '@/components/PosterCard';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardDescription, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Field, Input, NativeSelect } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import type { SeasonTheme } from '@/config/season';
+import { REVENUE_DATA_30D, REVENUE_DATA_90D } from '@/data/mockData';
+import { cn, money, priceLabel } from '@/lib/utils';
+import type { Film, GiftOrder, ScriptItem, TransactionRecord } from '@/types';
 
 interface DashboardScreenProps {
   seasonTheme: SeasonTheme;
@@ -47,16 +42,16 @@ interface DashboardScreenProps {
 
 type DashSection = 'overview' | 'films' | 'scripts' | 'analytics' | 'payouts' | 'settings';
 
-const NAV_ITEMS: Array<{ id: DashSection; label: string; icon: React.ReactNode }> = [
-  { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
-  { id: 'films', label: 'My Films', icon: <FilmIcon className="h-4 w-4" /> },
-  { id: 'scripts', label: 'My Scripts', icon: <FileText className="h-4 w-4" /> },
-  { id: 'analytics', label: 'Analytics', icon: <BarChart3 className="h-4 w-4" /> },
-  { id: 'payouts', label: 'Payouts & Wallet', icon: <Wallet className="h-4 w-4" /> },
-  { id: 'settings', label: 'Settings', icon: <Settings className="h-4 w-4" /> },
+const NAV: Array<{ id: DashSection; label: string; icon: typeof Wallet }> = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'films', label: 'My Films', icon: FilmIcon },
+  { id: 'scripts', label: 'My Scripts', icon: FileText },
+  { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+  { id: 'payouts', label: 'Payouts & Wallet', icon: Wallet },
+  { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
-export const DashboardScreen: React.FC<DashboardScreenProps> = ({
+export function DashboardScreen({
   seasonTheme,
   onToggleSeasonTheme,
   films,
@@ -67,39 +62,39 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   onLaunchWizard,
   onSelectFilm,
   onSelectScript,
-}) => {
+}: DashboardScreenProps) {
   const isChristmas = seasonTheme === 'christmas';
   const [section, setSection] = useState<DashSection>('overview');
   const [range, setRange] = useState<'30d' | '90d'>('30d');
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [expandedTxId, setExpandedTxId] = useState<string | null>(transactions[0]?.id ?? null);
-  const [withdrawnToast, setWithdrawnToast] = useState(false);
+  const [expandedTxId, setExpandedTxId] = useState<string | null>(null);
+  const [withdrawn, setWithdrawn] = useState(false);
 
-  const giftedRevenue = 418.0 + giftOrders.reduce((s, g) => s + g.amount, 0);
-  const totalBundleRevenue = 682.4 + bundleEarnings;
+  const giftedRevenue = 418 + giftOrders.reduce((s, g) => s + g.amount, 0);
+  const bundleRevenue = 682.4 + bundleEarnings;
   const totalRevenue = transactions.reduce((sum, t) => sum + t.net, 0) + 12480;
   const chartData = range === '30d' ? REVENUE_DATA_30D : REVENUE_DATA_90D;
 
-  const SidebarNav = (
-    <nav className="space-y-1">
-      {NAV_ITEMS.map((item) => {
-        const active = section === item.id;
+  const nav = (
+    <nav aria-label="Dashboard" className="space-y-1">
+      {NAV.map(({ id, label, icon: Icon }) => {
+        const active = section === id;
         return (
           <button
-            key={item.id}
+            key={id}
             type="button"
+            aria-current={active ? 'page' : undefined}
             onClick={() => {
-              setSection(item.id);
+              setSection(id);
               setDrawerOpen(false);
             }}
-            className={`flex w-full items-center gap-3 rounded-[6px] px-3 py-2.5 text-[13px] font-medium transition-colors ${
-              active
-                ? 'bg-[#1E1E24] text-[#F4F4F6] border-l-2 border-[#FF4D00]'
-                : 'text-[#9A9AA6] hover:bg-[#1E1E24]/60 hover:text-[#F4F4F6]'
-            }`}
+            className={cn(
+              'flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors',
+              active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+            )}
           >
-            <span className={active ? 'text-[#FF4D00]' : ''}>{item.icon}</span>
-            {item.label}
+            <Icon className="size-4" />
+            {label}
           </button>
         );
       })}
@@ -107,529 +102,385 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   );
 
   return (
-    <div className="min-h-screen bg-[#0A0A0C] pb-24 pt-16 lg:pb-16">
-      <div className="mx-auto flex max-w-[1440px]">
-        {/* Desktop Left Sidebar Navigation */}
-        <aside className="hidden lg:flex w-[240px] shrink-0 flex-col border-r border-[#27272F] bg-[#0A0A0C] px-4 py-8 min-h-[calc(100vh-64px)] sticky top-16 self-start">
-          <div className="mb-6 px-3">
-            <p className="font-mono text-[10px] uppercase tracking-widest text-[#FF4D00]">
-              Creator Launchpad
-            </p>
-            <h2 className="mt-1 font-display text-lg font-bold text-[#F4F4F6]">Studio Console</h2>
-          </div>
-          {SidebarNav}
-          <button
-            type="button"
-            onClick={onLaunchWizard}
-            className="mt-8 flex h-10 w-full items-center justify-center gap-2 rounded-[6px] bg-[#FF4D00] font-display text-[13px] font-semibold text-white hover:brightness-110"
-          >
-            <Plus className="h-4 w-4" />
-            New Release
-          </button>
-        </aside>
+    <div className="container-page grid gap-12 pt-24 pb-28 lg:grid-cols-[200px_minmax(0,1fr)] lg:pt-32 lg:pb-20">
+      <aside className="hidden lg:block">
+        <div className="sticky top-28">
+          <p className="px-3 text-sm font-semibold text-primary">Creator Launchpad</p>
+          <p className="mb-5 px-3 text-xl font-bold tracking-tight">Studio Console</p>
+          {nav}
+          <Button variant="secondary" className="mt-6 w-full" onClick={onLaunchWizard}>
+            <Rocket /> New Release
+          </Button>
+        </div>
+      </aside>
 
-        {/* Main Workspace */}
-        <div className="min-w-0 flex-1 px-4 py-6 lg:px-8 lg:py-8 space-y-7">
-          {/* Mobile Header with Hamburger Drawer Toggle */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(true)}
-                className="flex h-9 w-9 items-center justify-center rounded-[6px] border border-[#27272F] bg-[#141418] text-[#F4F4F6] lg:hidden"
-                aria-label="Open dashboard menu"
-              >
-                <Menu className="h-4 w-4" />
-              </button>
-              <div>
-                <h1 className="font-display text-2xl lg:text-3xl font-bold text-[#F4F4F6] capitalize">
-                  {section === 'payouts' ? 'Payouts & Wallet' : section === 'overview' ? 'Creator Overview' : section.replace('-', ' ')}
-                </h1>
-                <p className="text-[12px] lg:text-[13px] text-[#9A9AA6]">
-                  Live sales, split breakdowns, and launch management
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onLaunchWizard}
-              className="hidden sm:flex h-10 items-center gap-2 rounded-[6px] bg-[#FF4D00] px-4 font-display text-[13px] font-semibold text-white hover:brightness-110"
+      <div className="min-w-0">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Button
+              variant="outline"
+              size="icon"
+              className="lg:hidden"
+              aria-label="Open dashboard menu"
+              onClick={() => setDrawerOpen(true)}
             >
-              <Plus className="h-4 w-4" />
-              Launch Film / Script
-            </button>
+              <Menu />
+            </Button>
+            <h1 className="text-3xl font-bold tracking-[-0.03em] sm:text-4xl">
+              {section === 'overview' ? 'Creator Overview' : NAV.find((n) => n.id === section)!.label}
+            </h1>
           </div>
+          <Button className="hidden sm:inline-flex" onClick={onLaunchWizard}>
+            <Rocket /> Launch Film / Script
+          </Button>
+        </div>
 
-          {/* 4 Crisp KPI Cards — Desktop 4-col, Mobile 2x2 grid */}
+        <p className="mt-2 text-muted-foreground">Live sales, split breakdowns, and launch management</p>
+
+        <FadeUp key={section} className="mt-8 space-y-6">
           {section === 'overview' && (
             <>
-              {/* Christmas Special Festive Promo Banner */}
-              {isChristmas && (
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-[8px] border border-[#D4AF37]/40 bg-gradient-to-r from-[#D4AF37]/12 via-[#12151B] to-[#E11D48]/10 p-4 lg:p-5">
-                  <div className="flex items-start gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#D4AF37]/20 text-[#D4AF37]">
-                      <Snowflake className="h-5 w-5" />
-                    </span>
-                    <div>
-                      <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#D4AF37]">
-                        Christmas Special · Live Festive Earnings
-                      </p>
-                      <p className="mt-0.5 text-[13px] text-[#D4D4DC]">
-                        Real-time revenue from gifted film tickets and 30%-off holiday bundles.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="rounded-[6px] border border-[#D4AF37]/35 bg-[#090B0E] px-3.5 py-2">
-                      <span className="flex items-center gap-1.5 font-mono text-[10px] text-[#9A9AA6]">
-                        <Gift className="h-3 w-3 text-[#D4AF37]" />
-                        Gifted Unlocks ({42 + giftOrders.length})
-                      </span>
-                      <p className="font-mono text-base font-bold text-[#D4AF37]">
-                        ${giftedRevenue.toFixed(2)}
-                      </p>
-                    </div>
-                    <div className="rounded-[6px] border border-[#E11D48]/35 bg-[#090B0E] px-3.5 py-2">
-                      <span className="flex items-center gap-1.5 font-mono text-[10px] text-[#9A9AA6]">
-                        <Layers className="h-3 w-3 text-[#E11D48]" />
-                        Holiday Bundles
-                      </span>
-                      <p className="font-mono text-base font-bold text-[#E11D48]">
-                        ${totalBundleRevenue.toFixed(2)}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4 lg:gap-4">
-                {[
-                  {
-                    label: 'Total Revenue',
-                    value: `$${totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                    delta: '+24.6%',
-                    accent: '#10B981',
-                  },
-                  {
-                    label: 'Film Unlocks',
-                    value: '1,842',
-                    delta: '+18.2%',
-                    accent: '#FF4D00',
-                  },
-                  {
-                    label: 'Script Licenses',
-                    value: '41',
-                    delta: '+31.0%',
-                    accent: '#3B82F6',
-                  },
-                  {
-                    label: 'Available Balance',
-                    value: '$2,418.90',
-                    delta: 'Instant Payout',
-                    accent: '#10B981',
-                  },
-                ].map((kpi) => (
-                  <div
-                    key={kpi.label}
-                    className="rounded-[8px] border border-[#27272F] bg-[#141418] p-4 lg:p-5"
-                  >
-                    <p className="text-[11px] lg:text-[12px] font-medium text-[#9A9AA6]">
-                      {kpi.label}
-                    </p>
-                    <p className="mt-2 font-mono text-xl lg:text-2xl font-semibold text-[#F4F4F6]">
-                      {kpi.value}
-                    </p>
-                    <p
-                      className="mt-1.5 inline-flex items-center gap-1 font-mono text-[10px] lg:text-[11px]"
-                      style={{ color: kpi.accent }}
+              <Card className="p-0">
+                <dl className="grid grid-cols-2 lg:grid-cols-4">
+                  {[
+                    ['Total Revenue', `$${totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, '+24.6%'],
+                    ['Film Unlocks', '1,842', '+18.2%'],
+                    ['Script Licenses', '41', '+31.0%'],
+                    ['Available Balance', '$2,418.90', 'Instant Payout'],
+                  ].map(([label, value, note], i) => (
+                    <div
+                      key={label}
+                      className={cn('p-5 lg:p-6', i % 2 === 1 && 'border-l', i > 1 && 'border-t lg:border-t-0', i === 2 && 'lg:border-l')}
                     >
-                      <TrendingUp className="h-3 w-3" />
-                      {kpi.delta}
-                    </p>
-                  </div>
-                ))}
-              </div>
+                      <dt className="text-sm text-muted-foreground">{label}</dt>
+                      <dd className="mt-1.5 text-xl font-bold tracking-tight sm:text-3xl">{value}</dd>
+                      <dd className="mt-1 text-xs text-muted-foreground sm:text-sm">{note}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Card>
 
-              {/* Clean Line Chart (30 / 90 days toggle) */}
-              <div className="rounded-[8px] border border-[#27272F] bg-[#141418] p-4 lg:p-6">
-                <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <Card>
+                <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <h2 className="font-display text-base lg:text-lg font-bold text-[#F4F4F6]">
-                      Net Revenue Performance
-                    </h2>
-                    <p className="text-[12px] text-[#9A9AA6]">
-                      After platform fees and automated scriptwriter splits
-                    </p>
+                    <CardTitle>Net Revenue Performance</CardTitle>
+                    <CardDescription>After platform fees and automated scriptwriter splits</CardDescription>
                   </div>
-                  <div className="flex rounded-[6px] border border-[#27272F] bg-[#0A0A0C] p-1">
+                  <div className="flex rounded-md bg-secondary p-1">
                     {(['30d', '90d'] as const).map((r) => (
                       <button
                         key={r}
                         type="button"
+                        aria-pressed={range === r}
                         onClick={() => setRange(r)}
-                        className={`rounded-[4px] px-3 py-1 font-mono text-[11px] font-medium transition-colors ${
-                          range === r
-                            ? 'bg-[#1E1E24] text-[#F4F4F6]'
-                            : 'text-[#9A9AA6] hover:text-[#F4F4F6]'
-                        }`}
+                        className={cn(
+                          'relative h-8 rounded-sm px-3 text-sm font-medium transition-colors',
+                          range === r ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
+                        )}
                       >
-                        {r === '30d' ? '30 Days' : '90 Days'}
+                        {range === r && (
+                          <motion.span layoutId="range" className="absolute inset-0 rounded-sm bg-input" transition={{ duration: 0.2 }} />
+                        )}
+                        <span className="relative">{r === '30d' ? '30 Days' : '90 Days'}</span>
                       </button>
                     ))}
                   </div>
                 </div>
-
-                <div className="h-[260px] w-full">
+                <div className="mt-6 h-72 w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={chartData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                      <CartesianGrid stroke="#27272F" strokeDasharray="3 3" vertical={false} />
+                    <AreaChart data={chartData} margin={{ top: 8, right: 4, left: -8, bottom: 0 }}>
+                      <CartesianGrid stroke="var(--border)" vertical={false} />
                       <XAxis
                         dataKey="day"
-                        stroke="#9A9AA6"
-                        tick={{ fill: '#9A9AA6', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                        tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }}
                         axisLine={false}
                         tickLine={false}
+                        tickMargin={10}
+                        minTickGap={24}
                       />
                       <YAxis
-                        stroke="#9A9AA6"
-                        tick={{ fill: '#9A9AA6', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                        tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }}
                         axisLine={false}
                         tickLine={false}
                         tickFormatter={(v) => `$${v}`}
                       />
                       <Tooltip
+                        cursor={{ stroke: 'var(--muted-foreground)' }}
+                        formatter={(v) => [`$${v}`, 'revenue']}
                         contentStyle={{
-                          backgroundColor: '#0A0A0C',
-                          borderColor: '#27272F',
-                          borderRadius: '8px',
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: '12px',
+                          background: 'var(--popover)',
+                          border: '1px solid var(--border)',
+                          borderRadius: 8,
+                          fontSize: 14,
                         }}
-                        labelStyle={{ color: '#9A9AA6' }}
-                        itemStyle={{ color: '#FF4D00' }}
+                        labelStyle={{ color: 'var(--muted-foreground)' }}
+                        itemStyle={{ color: 'var(--foreground)' }}
                       />
-                      <Line
+                      <Area
                         type="monotone"
                         dataKey="revenue"
-                        stroke={isChristmas ? '#E11D48' : '#FF4D00'}
-                        strokeWidth={2.5}
-                        dot={{ r: 3.5, fill: '#0A0A0C', stroke: isChristmas ? '#E11D48' : '#FF4D00', strokeWidth: 2 }}
-                        activeDot={{ r: 6, fill: isChristmas ? '#E11D48' : '#FF4D00' }}
+                        stroke="var(--primary)"
+                        strokeWidth={2}
+                        fill="var(--primary)"
+                        fillOpacity={0.08}
+                        activeDot={{ r: 5, fill: 'var(--primary)', stroke: 'var(--card)', strokeWidth: 2 }}
                       />
-                    </LineChart>
+                    </AreaChart>
                   </ResponsiveContainer>
                 </div>
-              </div>
+                {isChristmas && (
+                  <div className="mt-6 border-t pt-5">
+                  <p className="font-semibold">Christmas Special · Live Festive Earnings</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Real-time revenue from gifted film tickets and 30%-off holiday bundles.
+                  </p>
+                  <dl className="mt-4 grid grid-cols-2 gap-6 text-sm">
+                    <div>
+                      <dt className="text-muted-foreground">Gifted Unlocks ({42 + giftOrders.length})</dt>
+                      <dd className="mt-1 text-lg font-semibold">{money(giftedRevenue)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Holiday Bundles</dt>
+                      <dd className="mt-1 text-lg font-semibold">{money(bundleRevenue)}</dd>
+                    </div>
+                  </dl>
+                  </div>
+                )}
+              </Card>
 
-              {/* Example Highlighted Split Breakdown Callout */}
-              <div className="rounded-[8px] border border-[#27272F] bg-[#141418] p-4 lg:p-5">
-                <p className="mb-3 font-mono text-[10px] uppercase tracking-wider text-[#9A9AA6]">
-                  Transparent Revenue Split Breakdown (Live Example)
-                </p>
-                <div className="flex flex-wrap items-center gap-2 sm:gap-3 font-mono text-[12px] sm:text-[13px]">
-                  <span className="rounded-[6px] border border-[#27272F] bg-[#0A0A0C] px-3 py-1.5 text-[#F4F4F6]">
-                    Gross Sale: <strong>$10.00</strong>
-                  </span>
-                  <span className="text-[#9A9AA6]">→</span>
-                  <span className="rounded-[6px] border border-[#27272F] bg-[#0A0A0C] px-3 py-1.5 text-[#9A9AA6]">
-                    Platform Fee: <strong className="text-[#F4F4F6]">$1.50</strong>
-                  </span>
-                  <span className="text-[#9A9AA6]">→</span>
-                  <span className="rounded-[6px] border border-[#3B82F6]/35 bg-[#3B82F6]/10 px-3 py-1.5 text-[#3B82F6]">
-                    Scriptwriter Split: <strong>$2.00</strong>
-                  </span>
-                  <span className="text-[#9A9AA6]">→</span>
-                  <span className="rounded-[6px] border border-[#10B981]/40 bg-[#10B981]/10 px-3 py-1.5 text-[#10B981]">
-                    Your Net: <strong>$6.50</strong>
+              <Card>
+                <CardTitle>Transparent Revenue Split Breakdown (Live Example)</CardTitle>
+                <dl className="mt-5 grid grid-cols-2 gap-5 sm:grid-cols-4">
+                  {[
+                    ['Gross Sale', '$10.00'],
+                    ['Platform Fee', '$1.50'],
+                    ['Scriptwriter Split', '$2.00'],
+                    ['Your Net', '$6.50'],
+                  ].map(([k, v]) => (
+                    <div key={k}>
+                      <dt className="text-sm text-muted-foreground">{k}</dt>
+                      <dd className={cn('mt-1 text-2xl font-bold tracking-tight', k === 'Your Net' && 'text-primary')}>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <div aria-hidden="true" className="mt-5 flex h-2 gap-0.5 overflow-hidden rounded-full">
+                  <span className="w-[15%] bg-input" />
+                  <span className="w-[20%] bg-foreground" />
+                  <span className="flex-1 bg-primary" />
+                </div>
+              </Card>
+
+              <Card className="overflow-hidden p-0">
+                <div className="flex items-center justify-between px-6 pt-6 pb-4">
+                  <CardTitle>Recent Transactions</CardTitle>
+                  <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <span className="size-2 rounded-full bg-primary" /> LIVE LEDGER
                   </span>
                 </div>
-              </div>
-
-              {/* Live Recent Transactions Table */}
-              <div className="overflow-hidden rounded-[8px] border border-[#27272F] bg-[#141418]">
-                <div className="flex items-center justify-between border-b border-[#27272F] px-5 py-4">
-                  <h2 className="font-display text-base font-bold text-[#F4F4F6]">
-                    Recent Transactions
-                  </h2>
-                  <span className="font-mono text-[11px] text-[#10B981]">● LIVE LEDGER</span>
-                </div>
-
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[680px] text-left text-[13px]">
-                    <thead className="border-b border-[#27272F] bg-[#0A0A0C]/60 font-mono text-[10px] uppercase tracking-wider text-[#9A9AA6]">
-                      <tr>
-                        <th className="px-5 py-3">Item</th>
-                        <th className="px-4 py-3">Buyer</th>
-                        <th className="px-4 py-3 text-right">Gross</th>
-                        <th className="px-4 py-3 text-right">Fee / Split</th>
-                        <th className="px-4 py-3 text-right">Your Net</th>
-                        <th className="px-5 py-3 text-right">Status</th>
+                  <table className="w-full min-w-[760px] text-sm tabular-nums">
+                    <thead className="border-y text-left text-muted-foreground">
+                      <tr className="[&>th]:px-6 [&>th]:py-3 [&>th]:font-medium">
+                        <th>Item</th>
+                        <th>Buyer</th>
+                        <th className="text-right">Gross</th>
+                        <th className="text-right">Fee / Split</th>
+                        <th className="text-right">Your Net</th>
+                        <th>Status</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#27272F]/70">
+                    <tbody>
                       {transactions.map((tx) => {
-                        const isExpanded = expandedTxId === tx.id;
+                        const open = expandedTxId === tx.id;
                         return (
-                          <React.Fragment key={tx.id}>
-                            <tr
-                              onClick={() => setExpandedTxId(isExpanded ? null : tx.id)}
-                              className="cursor-pointer transition-colors hover:bg-[#1E1E24]"
-                            >
-                              <td className="px-5 py-3.5">
-                                <div className="flex items-center gap-2">
-                                  {isExpanded ? (
-                                    <ChevronUp className="h-3.5 w-3.5 text-[#9A9AA6]" />
-                                  ) : (
-                                    <ChevronDown className="h-3.5 w-3.5 text-[#9A9AA6]" />
-                                  )}
-                                  <div>
-                                    <p className="font-medium text-[#F4F4F6]">{tx.item}</p>
-                                    <p className="font-mono text-[10px] text-[#9A9AA6]">
-                                      {tx.id} · {tx.date}
-                                    </p>
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="px-4 py-3.5 font-mono text-[12px] text-[#9A9AA6]">
-                                {tx.buyer}
-                              </td>
-                              <td className="px-4 py-3.5 text-right font-mono text-[#F4F4F6]">
-                                ${tx.gross.toFixed(2)}
-                              </td>
-                              <td className="px-4 py-3.5 text-right font-mono text-[#9A9AA6]">
-                                -${(tx.platformFee + tx.scriptwriterSplit).toFixed(2)}
-                              </td>
-                              <td className="px-4 py-3.5 text-right font-mono font-semibold text-[#10B981]">
-                                ${tx.net.toFixed(2)}
-                              </td>
-                              <td className="px-5 py-3.5 text-right">
-                                <span
-                                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] ${
-                                    tx.status === 'Completed'
-                                      ? 'bg-[#10B981]/15 text-[#10B981]'
-                                      : 'bg-[#FF4D00]/15 text-[#FF4D00]'
-                                  }`}
+                          <Fragment key={tx.id}>
+                            <tr className="border-b transition-colors hover:bg-accent/50 [&>td]:px-6 [&>td]:py-4 [&>td]:whitespace-nowrap">
+                              <td>
+                                <button
+                                  type="button"
+                                  aria-expanded={open}
+                                  onClick={() => setExpandedTxId(open ? null : tx.id)}
+                                  className="flex items-center gap-2.5 rounded-sm text-left"
                                 >
-                                  {tx.status === 'Completed' ? (
-                                    <CheckCircle2 className="h-3 w-3" />
-                                  ) : (
-                                    <Clock className="h-3 w-3" />
-                                  )}
-                                  {tx.status}
-                                </span>
+                                  <ChevronDown
+                                    className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')}
+                                  />
+                                  <span>
+                                    <span className="block font-medium">{tx.item}</span>
+                                    <span className="block text-muted-foreground">
+                                      {tx.id} · {tx.date}
+                                    </span>
+                                  </span>
+                                </button>
+                              </td>
+                              <td className="text-muted-foreground">{tx.buyer}</td>
+                              <td className="text-right">{money(tx.gross)}</td>
+                              <td className="text-right text-muted-foreground">
+                                -{money(tx.platformFee + tx.scriptwriterSplit)}
+                              </td>
+                              <td className="text-right font-semibold">{money(tx.net)}</td>
+                              <td>
+                                <Badge variant={tx.status === 'Completed' ? 'secondary' : 'outline'}>{tx.status}</Badge>
                               </td>
                             </tr>
-                            {isExpanded && (
-                              <tr className="bg-[#0A0A0C]/70">
-                                <td colSpan={6} className="px-8 py-3 font-mono text-[11px] text-[#9A9AA6]">
-                                  <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+                            {open && (
+                              <tr className="border-b bg-background">
+                                <td colSpan={6} className="px-6 py-4 pl-13 text-muted-foreground">
+                                  <div className="flex flex-wrap gap-x-6 gap-y-1">
+                                    <span>Gross: {money(tx.gross)}</span>
+                                    <span>Platform Fee (15%): {money(tx.platformFee)}</span>
                                     <span>
-                                      Gross: <strong className="text-[#F4F4F6]">${tx.gross.toFixed(2)}</strong>
+                                      Scriptwriter Split {tx.scriptwriterName ? `(${tx.scriptwriterName})` : ''}:{' '}
+                                      {money(tx.scriptwriterSplit)}
                                     </span>
                                     <span>
-                                      Platform Fee (15%): <strong className="text-[#F4F4F6]">${tx.platformFee.toFixed(2)}</strong>
-                                    </span>
-                                    <span>
-                                      Scriptwriter Split{' '}
-                                      {tx.scriptwriterName ? `(${tx.scriptwriterName})` : ''}:{' '}
-                                      <strong className="text-[#3B82F6]">
-                                        ${tx.scriptwriterSplit.toFixed(2)}
-                                      </strong>
-                                    </span>
-                                    <span>
-                                      Your Net Payout:{' '}
-                                      <strong className="text-[#10B981]">${tx.net.toFixed(2)}</strong>
+                                      Your Net Payout: <span className="font-semibold text-primary">{money(tx.net)}</span>
                                     </span>
                                   </div>
                                 </td>
                               </tr>
                             )}
-                          </React.Fragment>
+                          </Fragment>
                         );
                       })}
                     </tbody>
                   </table>
                 </div>
-              </div>
+              </Card>
             </>
           )}
 
           {section === 'films' && (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <ul className="border-t">
               {films.slice(0, 6).map((f) => (
-                <div
-                  key={f.id}
-                  onClick={() => onSelectFilm(f.id)}
-                  className="cursor-pointer overflow-hidden rounded-[8px] border border-[#27272F] bg-[#141418] hover:border-[#FF4D00]/60 transition-colors"
-                >
-                  <img src={f.thumbnail} alt={f.title} className="aspect-video w-full object-cover" />
-                  <div className="p-4 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="truncate font-display text-[15px] font-bold text-[#F4F4F6]">
-                        {f.title}
-                      </h3>
-                      <p className="font-mono text-[11px] text-[#9A9AA6]">
-                        {f.views.toLocaleString()} views · {f.price === 0 ? 'FREE' : `$${f.price.toFixed(2)}`}
-                      </p>
-                    </div>
-                    <span className="rounded-full bg-[#10B981]/15 px-2.5 py-0.5 font-mono text-[10px] text-[#10B981]">
-                      LIVE
+                <li key={f.id} className="border-b">
+                  <button
+                    type="button"
+                    onClick={() => onSelectFilm(f.id)}
+                    className="group flex w-full items-center gap-5 py-4 text-left -outline-offset-2"
+                  >
+                    <span className="h-20 w-14 shrink-0 overflow-hidden rounded-md">
+                      <PosterImage film={f} />
                     </span>
-                  </div>
-                </div>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-lg font-semibold group-hover:text-primary">{f.title}</span>
+                      <span className="text-sm text-muted-foreground">
+                        {f.genre} · {f.runtime}
+                      </span>
+                    </span>
+                    <span className="hidden text-sm text-muted-foreground sm:block">
+                      {f.views.toLocaleString('en-US')} views
+                    </span>
+                    <span className="w-16 text-right font-semibold">{priceLabel(f.price)}</span>
+                  </button>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
 
           {section === 'scripts' && (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <ul className="border-t">
               {scripts.slice(0, 4).map((s) => (
-                <div
-                  key={s.id}
-                  onClick={() => onSelectScript(s.id)}
-                  className="cursor-pointer rounded-[8px] border border-[#27272F] bg-[#141418] p-5 hover:border-[#3B82F6]/60 transition-colors"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="rounded-full bg-[#3B82F6]/15 px-2.5 py-0.5 font-mono text-[10px] text-[#3B82F6]">
-                      {s.format} · {s.pageCount} pp
+                <li key={s.id} className="border-b">
+                  <button
+                    type="button"
+                    onClick={() => onSelectScript(s.id)}
+                    className="group flex w-full items-center justify-between gap-6 py-5 text-left -outline-offset-2"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-lg font-semibold group-hover:text-primary">{s.title}</span>
+                      <span className="line-clamp-1 text-sm text-muted-foreground">{s.logline}</span>
                     </span>
-                    <span className="font-mono text-[11px] text-[#10B981]">
-                      {s.licenseCount} LICENSES
-                    </span>
-                  </div>
-                  <h3 className="mt-3 font-display text-lg font-bold text-[#F4F4F6]">{s.title}</h3>
-                  <p className="mt-1.5 text-[13px] text-[#9A9AA6] line-clamp-2">{s.logline}</p>
-                </div>
+                    <span className="shrink-0 text-sm">{s.licenseCount} LICENSES</span>
+                  </button>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
 
           {section === 'analytics' && (
-            <div className="rounded-[8px] border border-[#27272F] bg-[#141418] p-6 space-y-4">
-              <h2 className="font-display text-lg font-bold text-[#F4F4F6]">Audience Retention & Conversion</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <Card className="p-0">
+              <CardTitle className="border-b p-6">Audience Retention & Conversion</CardTitle>
+              <dl className="divide-y sm:grid sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                 {[
-                  { label: 'Trailer → Unlock Rate', val: '11.4%', sub: '+2.3% vs category' },
-                  { label: 'Avg. Watch Completion', val: '82.1%', sub: 'Glass Horizon top' },
-                  { label: 'Pack Attach Rate', val: '28.5%', sub: 'Strong creator ROI' },
-                ].map((m) => (
-                  <div key={m.label} className="rounded-[8px] border border-[#27272F] bg-[#0A0A0C] p-4">
-                    <p className="text-[12px] text-[#9A9AA6]">{m.label}</p>
-                    <p className="mt-1 font-mono text-2xl font-bold text-[#F4F4F6]">{m.val}</p>
-                    <p className="mt-1 font-mono text-[10px] text-[#10B981]">{m.sub}</p>
+                  ['Trailer → Unlock Rate', '11.4%', '+2.3% vs category'],
+                  ['Avg. Watch Completion', '82.1%', 'Glass Horizon top'],
+                  ['Pack Attach Rate', '28.5%', 'Strong creator ROI'],
+                ].map(([label, value, note]) => (
+                  <div key={label} className="p-6">
+                    <dt className="text-sm text-muted-foreground">{label}</dt>
+                    <dd className="mt-2 text-4xl font-bold tracking-tight">{value}</dd>
+                    <dd className="mt-1 text-sm text-muted-foreground">{note}</dd>
                   </div>
                 ))}
-              </div>
-            </div>
+              </dl>
+            </Card>
           )}
 
           {section === 'payouts' && (
-            <div className="rounded-[8px] border border-[#27272F] bg-[#141418] p-6 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-4">
+            <Card>
+              <div className="flex flex-wrap items-end justify-between gap-6">
                 <div>
-                  <p className="font-mono text-[11px] uppercase text-[#9A9AA6]">Available for Withdrawal</p>
-                  <p className="mt-1 font-mono text-4xl font-bold text-[#10B981]">$2,418.90</p>
+                  <p className="text-sm text-muted-foreground">Available for Withdrawal</p>
+                  <p className="mt-1 text-5xl font-bold tracking-[-0.03em]">$2,418.90</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setWithdrawnToast(true);
-                    setTimeout(() => setWithdrawnToast(false), 3000);
-                  }}
-                  className="flex h-11 items-center gap-2 rounded-[6px] bg-[#10B981] px-5 font-display text-[14px] font-semibold text-[#0A0A0C] hover:brightness-110"
-                >
-                  <ArrowUpRight className="h-4 w-4" />
-                  Withdraw to Bank / $PRIMAX
-                </button>
+                <Button size="lg" disabled={withdrawn} onClick={() => setWithdrawn(true)}>
+                  {withdrawn ? <Check /> : <ArrowUpRight />}
+                  {withdrawn ? 'Payout request queued' : 'Withdraw to Bank / $PRIMAX'}
+                </Button>
               </div>
-              {withdrawnToast && (
-                <div className="rounded-[6px] border border-[#10B981]/40 bg-[#10B981]/10 px-4 py-3 text-[13px] text-[#10B981]">
-                  Payout request queued — funds settle in &lt; 2 minutes via $PRIMAX or 1–2 business days via Stripe.
-                </div>
+              {withdrawn && (
+                <FadeUp>
+                  <p role="status" className="mt-5 text-sm text-muted-foreground">
+                    Payout request queued — funds settle in &lt; 2 minutes via $PRIMAX or 1–2 business days via Stripe.
+                  </p>
+                </FadeUp>
               )}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
-                <div className="rounded-[8px] border border-[#27272F] bg-[#0A0A0C] p-4">
-                  <p className="font-mono text-[10px] uppercase text-[#9A9AA6]">Primary Payout Rail</p>
-                  <p className="mt-1 text-[14px] font-semibold text-[#F4F4F6]">Stripe Connect · USD Bank •••• 8821</p>
-                </div>
-                <div className="rounded-[8px] border border-[#27272F] bg-[#0A0A0C] p-4">
-                  <p className="font-mono text-[10px] uppercase text-[#9A9AA6]">Instant Token Rail</p>
-                  <p className="mt-1 font-mono text-[13px] text-[#F4F4F6]">$PRIMAX Token · 7xKp...9vRm</p>
-                </div>
-              </div>
-            </div>
+              <dl className="mt-8 border-t text-sm">
+                {[
+                  ['Primary Payout Rail', 'Stripe Connect · USD Bank •••• 8821'],
+                  ['Instant Token Rail', '$PRIMAX Token · 7xKp...9vRm'],
+                ].map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-6 border-b py-4 last:border-0 last:pb-0">
+                    <dt className="text-muted-foreground">{k}</dt>
+                    <dd className="font-medium">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </Card>
           )}
 
           {section === 'settings' && (
-            <div className="rounded-[8px] border border-[#27272F] bg-[#141418] p-6 space-y-4 max-w-2xl">
-              <h2 className="font-display text-lg font-bold text-[#F4F4F6]">Studio Settings</h2>
-              <div className="space-y-3">
-                <label className="block space-y-1.5">
-                  <span className="text-[12px] text-[#9A9AA6]">Studio Display Name</span>
-                  <input
-                    defaultValue="Elena Rostova Studio"
-                    className="h-11 w-full rounded-[8px] border border-[#27272F] bg-[#0A0A0C] px-3.5 text-[14px] text-[#F4F4F6] focus:border-[#FF4D00] focus:outline-none"
-                  />
-                </label>
-                <label className="block space-y-1.5">
-                  <span className="text-[12px] text-[#9A9AA6]">Default Revenue Split Visibility</span>
-                  <select className="h-11 w-full rounded-[8px] border border-[#27272F] bg-[#0A0A0C] px-3.5 text-[14px] text-[#F4F4F6] focus:border-[#FF4D00] focus:outline-none">
-                    <option>Show transparent splits on watch page</option>
-                    <option>Show splits in dashboard ledger only</option>
-                  </select>
-                </label>
-
-                <div className="mt-4 flex items-center justify-between gap-4 rounded-[8px] border border-[#27272F] bg-[#0A0A0C] p-4">
-                  <div>
-                    <p className="font-display text-[14px] font-semibold text-[#F4F4F6]">
-                      Seasonal Theme Overlay Flag
-                    </p>
-                    <p className="mt-0.5 font-mono text-[11px] text-[#9A9AA6]">
-                      NEXT_PUBLIC_SEASON_THEME={seasonTheme}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onToggleSeasonTheme}
-                    className={`rounded-[6px] px-3.5 py-2 font-mono text-[11px] font-semibold transition-colors ${
-                      isChristmas
-                        ? 'bg-[#D4AF37] text-[#090B0E]'
-                        : 'bg-[#FF4D00] text-white'
-                    }`}
-                  >
-                    {isChristmas ? 'Revert to Standard' : 'Enable Christmas'}
-                  </button>
-                </div>
-              </div>
-            </div>
+            <Card className="max-w-2xl space-y-6">
+              <CardTitle>Studio Settings</CardTitle>
+              <Field label="Studio Display Name">
+                <Input defaultValue="Elena Rostova Studio" />
+              </Field>
+              <Field label="Default Revenue Split Visibility">
+                <NativeSelect>
+                  <option>Show transparent splits on watch page</option>
+                  <option>Show splits in dashboard ledger only</option>
+                </NativeSelect>
+              </Field>
+              <label className="flex cursor-pointer items-center justify-between gap-4 border-t pt-6">
+                <span>
+                  <span className="block text-sm font-medium">Seasonal Theme Overlay Flag</span>
+                  <span className="block text-sm text-muted-foreground">
+                    NEXT_PUBLIC_SEASON_THEME={seasonTheme}
+                  </span>
+                </span>
+                <Switch checked={isChristmas} onCheckedChange={onToggleSeasonTheme} />
+              </label>
+            </Card>
           )}
-        </div>
+        </FadeUp>
       </div>
 
-      {/* Mobile Slide-Out Hamburger Drawer */}
-      {drawerOpen && (
-        <div
-          className="fixed inset-0 z-[90] flex bg-black/75 backdrop-blur-sm lg:hidden"
-          onClick={() => setDrawerOpen(false)}
-        >
-          <div
-            className="h-full w-64 border-r border-[#27272F] bg-[#0A0A0C] p-5 space-y-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <span className="font-display text-base font-bold text-[#F4F4F6]">Launchpad</span>
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-[6px] text-[#9A9AA6] hover:bg-[#141418]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            {SidebarNav}
-          </div>
-        </div>
-      )}
+      <Dialog open={drawerOpen} onOpenChange={setDrawerOpen}>
+        <DialogContent side="left" title="Launchpad">
+          <div className="px-4">{nav}</div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
-};
+}

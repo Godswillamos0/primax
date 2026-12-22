@@ -125,6 +125,7 @@ export const FILMS: Film[] = [
     downloadPrice: 9.00,
     packPrice: 14.00,
     thumbnail: '/images/glass-horizon.jpg',
+    posterFocus: '13%',
     featured: true,
     badge: 'FEATURED RELEASE',
     scriptId: 'halo-nine-script',
@@ -193,6 +194,7 @@ export const FILMS: Film[] = [
     downloadPrice: 7.99,
     packPrice: 12.00,
     thumbnail: '/images/neon-courier.jpg',
+    posterFocus: '37%',
     scriptId: 'ghost-parcel-script',
     tools: ['Runway Gen-3', 'Sora', 'Midjourney', 'Suno v4'],
     chapters: [
@@ -237,6 +239,7 @@ export const FILMS: Film[] = [
     downloadPrice: 6.00,
     packPrice: 11.00,
     thumbnail: '/images/sunken-choir.jpg',
+    posterFocus: '34%',
     tools: ['Kling 1.6', 'Luma Dream Machine', 'ElevenLabs'],
     chapters: [
       { time: 0, label: 'I. Descent' },
@@ -281,6 +284,7 @@ export const FILMS: Film[] = [
     downloadPrice: 8.50,
     packPrice: 15.00,
     thumbnail: '/images/obelisk-sun.jpg',
+    posterFocus: '17%',
     scriptId: 'red-dune-pilot',
     tools: ['Midjourney', 'Kling 1.6', 'ElevenLabs', 'Udio'],
     chapters: [
@@ -314,6 +318,7 @@ export const FILMS: Film[] = [
     downloadPrice: 6.99,
     packPrice: 10.00,
     thumbnail: '/images/zero-g-archive.jpg',
+    posterFocus: '58%',
     tools: ['Kling 1.6', 'Veo 2', 'Midjourney', 'ElevenLabs'],
     chapters: [
       { time: 0, label: 'I. Stack 409' },
@@ -348,6 +353,7 @@ export const FILMS: Film[] = [
     downloadPrice: 9.50,
     packPrice: 13.00,
     thumbnail: '/images/iron-requiem.jpg',
+    posterFocus: '26%',
     scriptId: 'iron-lullaby-script',
     tools: ['Veo 2', 'Runway Gen-3', 'Midjourney', 'ElevenLabs'],
     chapters: [
@@ -381,6 +387,7 @@ export const FILMS: Film[] = [
     downloadPrice: 5.50,
     packPrice: 9.00,
     thumbnail: '/images/vermilion-dome.jpg',
+    posterFocus: '76%',
     tools: ['Kling 1.6', 'Midjourney', 'ElevenLabs'],
     chapters: [
       { time: 0, label: 'I. Night Cycle' },
@@ -413,6 +420,7 @@ export const FILMS: Film[] = [
     downloadPrice: 4.99,
     packPrice: 7.50,
     thumbnail: '/images/neon-courier.jpg',
+    posterFocus: '90%',
     thumbnailFilter: 'hue-rotate(18deg) saturate(1.25) contrast(1.12) brightness(0.92)',
     tools: ['Runway Gen-3', 'Sora', 'Suno v4'],
     chapters: [{ time: 0, label: 'I. Midnight Run' }],

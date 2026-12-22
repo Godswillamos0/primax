@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
+import { Check } from 'lucide-react';
 import {
   CREATORS,
   DEFAULT_USER,
@@ -23,7 +25,7 @@ import { Navbar } from './components/Navbar';
 import { CommandSearch } from './components/CommandSearch';
 import { CheckoutModal } from './components/CheckoutModal';
 import { GiftModal } from './components/GiftModal';
-import { GlobalSnowfall } from './components/GlobalSnowfall';
+import { Footer } from './components/Footer';
 import { HomeScreen } from './screens/HomeScreen';
 import { WatchScreen } from './screens/WatchScreen';
 import { ScriptMarketplaceScreen } from './screens/ScriptMarketplaceScreen';
@@ -52,17 +54,11 @@ export function App() {
   const [bundleEarnings, setBundleEarnings] = useState<number>(0);
   const [user, setUser] = useState<UserState>(DEFAULT_USER);
 
-  useEffect(() => {
-    document.documentElement.dataset.season = seasonTheme;
-  }, [seasonTheme]);
-
   const toggleSeasonTheme = () => {
     setSeasonTheme((prev) => {
       const next = prev === 'christmas' ? 'standard' : 'christmas';
       showToast(
-        next === 'christmas'
-          ? 'Christmas Special Overlay Active'
-          : 'Reverted to Standard Vermilion Theme'
+        next === 'christmas' ? 'Christmas Special Overlay Active' : 'Reverted to Standard Theme'
       );
       return next;
     });
@@ -261,14 +257,8 @@ export function App() {
   const activeCreator = CREATORS.find((c) => c.id === activeCreatorId) ?? CREATORS[0];
 
   return (
-    <div className="min-h-screen bg-[#0A0A0C] text-[#F4F4F6]">
-      {/* Global Christmas Special Snowfall (hidden during video playback on Watch screen to keep 16:9 theater distraction-free) */}
-      <GlobalSnowfall
-        active={seasonTheme === 'christmas' && screen !== 'watch'}
-        dimmed={screen === 'script-detail'}
-      />
-
-      {/* Global Navigation Shell */}
+    <MotionConfig reducedMotion="user">
+    <div className="min-h-screen bg-background text-foreground">
       {screen !== 'auth' && (
         <Navbar
           seasonTheme={seasonTheme}
@@ -285,8 +275,13 @@ export function App() {
         />
       )}
 
-      {/* Screens */}
       <main>
+        <motion.div
+          key={`${screen}-${screen === 'watch' ? activeFilmId : screen === 'script-detail' ? activeScriptId : screen === 'creator-profile' ? activeCreatorId : ''}`}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.35 }}
+        >
         {screen === 'cinema' && (
           <HomeScreen
             seasonTheme={seasonTheme}
@@ -424,7 +419,10 @@ export function App() {
             }}
           />
         )}
+        </motion.div>
       </main>
+
+      {!['auth', 'wizard', 'dashboard'].includes(screen) && <Footer onNavigate={navigate} />}
 
       {/* Global Command Search (Cmd+K) */}
       <CommandSearch
@@ -455,14 +453,24 @@ export function App() {
         onCompleteGift={handleCompleteGift}
       />
 
-      {/* Minimal Toast Notification */}
-      {toast && (
-        <div className="fixed bottom-20 lg:bottom-6 left-1/2 z-[150] -translate-x-1/2 animate-modal rounded-full border border-[#27272F] bg-[#141418]/95 px-4 py-2 font-mono text-[12px] text-[#F4F4F6] shadow-2xl backdrop-blur-md">
-          <span className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-[#10B981]" />
-          {toast}
-        </div>
-      )}
+      <div role="status" className="pointer-events-none fixed inset-x-0 bottom-24 z-[150] flex justify-center px-4 lg:bottom-8">
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              key={toast}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 10 }}
+              className="flex items-center gap-2.5 rounded-lg border bg-popover px-4 py-3 text-sm font-medium shadow-xl shadow-black/50"
+            >
+              <Check className="size-4 text-primary" />
+              {toast}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
+    </MotionConfig>
   );
 }
 
