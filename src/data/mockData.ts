@@ -909,8 +909,8 @@ export const INITIAL_TRANSACTIONS: TransactionRecord[] = [
 export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
   {
     id: 'n1',
-    title: 'New Film Unlock (+$2.60 net)',
-    body: '@kofi.anim unlocked Glass Horizon. Writer split of $0.80 sent to Amara Osei.',
+    title: 'New Film Unlock (+2.60 USDC net)',
+    body: '@kofi.anim unlocked Glass Horizon. Writer split of 0.80 USDC sent to Amara Osei.',
     time: '14m ago',
     read: false,
     kind: 'sale',

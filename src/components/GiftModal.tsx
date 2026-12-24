@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Check, Copy, Loader2 } from 'lucide-react';
+import { Check, Copy } from 'lucide-react';
 import { SuccessMark } from '@/components/CheckoutModal';
-import { PaymentMethod } from '@/components/PaymentMethod';
+import { canPayWith, PaymentMethod } from '@/components/PaymentMethod';
+import { SolanaPayment, type PaymentResult } from '@/components/SolanaPayment';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/input';
-import { money } from '@/lib/utils';
+import { money, useCurrency } from '@/lib/currency';
 import type { Film, GiftOrder } from '@/types';
 
 interface GiftModalProps {
@@ -18,8 +19,8 @@ export function GiftModal({ film, onClose, onCompleteGift }: GiftModalProps) {
   const [recipientEmail, setRecipientEmail] = useState('alex@studio.film');
   const [note, setNote] = useState('Thought you would love this one — Merry Christmas!');
   const [deliveryDate, setDeliveryDate] = useState('2026-12-25T09:00');
-  const [method, setMethod] = useState<'card' | 'primax'>('card');
-  const [processing, setProcessing] = useState(false);
+  const { currency, solPrice } = useCurrency();
+  const [scanning, setScanning] = useState(false);
   const [completedOrder, setCompletedOrder] = useState<GiftOrder | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -30,34 +31,34 @@ export function GiftModal({ film, onClose, onCompleteGift }: GiftModalProps) {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!recipientEmail.trim()) return;
-    setProcessing(true);
+    setScanning(true);
+  };
 
-    window.setTimeout(() => {
-      const code = `KNT-GIFT-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.floor(
-        1000 + Math.random() * 9000
-      )}`;
-      const formattedDate = new Date(deliveryDate).toLocaleString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-      });
-      const order: GiftOrder = {
-        id: `GF-${Math.floor(1000 + Math.random() * 9000)}`,
-        filmId: film.id,
-        filmTitle: film.title,
-        recipientEmail: recipientEmail.trim(),
-        note: note.trim(),
-        deliveryDate: formattedDate,
-        amount: giftPrice,
-        redeemCode: code,
-        method,
-        createdAt: 'Just now',
-      };
-      setProcessing(false);
-      setCompletedOrder(order);
-      onCompleteGift(order);
-    }, 600);
+  const issueTicket = ({ currency: method }: PaymentResult) => {
+    const code = `KNT-GIFT-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.floor(
+      1000 + Math.random() * 9000
+    )}`;
+    const formattedDate = new Date(deliveryDate).toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+    const order: GiftOrder = {
+      id: `GF-${Math.floor(1000 + Math.random() * 9000)}`,
+      filmId: film.id,
+      filmTitle: film.title,
+      recipientEmail: recipientEmail.trim(),
+      note: note.trim(),
+      deliveryDate: formattedDate,
+      amount: giftPrice,
+      redeemCode: code,
+      method,
+      createdAt: 'Just now',
+    };
+    setScanning(false);
+    setCompletedOrder(order);
+    onCompleteGift(order);
   };
 
   const handleCopy = () => {
@@ -69,7 +70,7 @@ export function GiftModal({ film, onClose, onCompleteGift }: GiftModalProps) {
 
   const resetAndClose = () => {
     setCompletedOrder(null);
-    setProcessing(false);
+    setScanning(false);
     setCopied(false);
     onClose();
   };
@@ -78,7 +79,14 @@ export function GiftModal({ film, onClose, onCompleteGift }: GiftModalProps) {
     <Dialog open onOpenChange={(open) => !open && resetAndClose()}>
       <DialogContent title={completedOrder ? 'Digital Ticket Issued' : 'Gift This Film'} description={`${film.title} · ${film.price === 0 ? 'Gift Production Pack' : 'Full 4K Stream Unlock'} · ${film.runtime}`}>
         <div className="overflow-y-auto px-6 pb-6">
-          {!completedOrder ? (
+          {scanning ? (
+            <SolanaPayment
+              usd={giftPrice}
+              message={`Gift: ${film.title}`}
+              onPaid={issueTicket}
+              onBack={() => setScanning(false)}
+            />
+          ) : !completedOrder ? (
             <form onSubmit={handleSubmit} className="space-y-5">
               <img
                 src={film.thumbnail}
@@ -101,10 +109,9 @@ export function GiftModal({ film, onClose, onCompleteGift }: GiftModalProps) {
               <Field label="Delivery Date & Time" hint="Default scheduled for Dec 25 at 9:00 AM">
                 <Input type="datetime-local" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} />
               </Field>
-              <PaymentMethod value={method} onChange={setMethod} />
-              <Button type="submit" size="lg" className="w-full" disabled={processing}>
-                {processing && <Loader2 className="animate-spin" />}
-                {processing ? 'Minting Gift Ticket…' : `Pay ${money(giftPrice)} & Send Gift`}
+              <PaymentMethod usd={giftPrice} />
+              <Button type="submit" size="lg" className="w-full" disabled={!canPayWith(currency, solPrice)}>
+                Pay {money(giftPrice)} & Send Gift
               </Button>
             </form>
           ) : (

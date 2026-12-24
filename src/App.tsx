@@ -25,6 +25,8 @@ import { Navbar } from './components/Navbar';
 import { CommandSearch } from './components/CommandSearch';
 import { CheckoutModal } from './components/CheckoutModal';
 import { GiftModal } from './components/GiftModal';
+import type { PaymentResult } from './components/SolanaPayment';
+import { useCurrency, useSolPriceUpdates } from './lib/currency';
 import { Footer } from './components/Footer';
 import { HomeScreen } from './screens/HomeScreen';
 import { WatchScreen } from './screens/WatchScreen';
@@ -38,6 +40,9 @@ import { LibraryScreen } from './screens/LibraryScreen';
 import { AuthScreen } from './screens/AuthScreen';
 
 export function App() {
+  // Re-renders the app when the currency or SOL rate changes, so every price updates.
+  useCurrency();
+  useSolPriceUpdates();
   const [seasonTheme, setSeasonTheme] = useState<SeasonTheme>(() => resolveInitialSeasonTheme());
   const [screen, setScreen] = useState<ScreenId>('cinema');
   const [films, setFilms] = useState<Film[]>(INITIAL_FILMS);
@@ -130,7 +135,7 @@ export function App() {
     });
   };
 
-  const handleCheckoutComplete = (item: CheckoutItem, method: 'card' | 'primax') => {
+  const handleCheckoutComplete = (item: CheckoutItem, payment: PaymentResult | null) => {
     if (item.type === 'film-rent') {
       setUnlockedFilmIds((prev) => Array.from(new Set([...prev, item.id])));
     } else if (item.type === 'film-4k') {
@@ -177,7 +182,7 @@ export function App() {
     setNotifications((prev) => [
       {
         id: `n-${Date.now()}`,
-        title: `Order Complete (${method === 'primax' ? '$PRIMAX' : 'Card'})`,
+        title: payment ? `Order Complete (${payment.currency})` : 'Order Complete',
         body: `${item.title} added to your Library.`,
         time: 'now',
         read: false,

@@ -6,7 +6,7 @@ import { Tabs } from '@/components/ui/tabs';
 import { TextReveal } from '@/components/motion/TextReveal';
 import { PosterImage } from '@/components/PosterCard';
 import { getCreatorById } from '@/data/mockData';
-import { money, priceLabel } from '@/lib/utils';
+import { money, priceLabel } from '@/lib/currency';
 import type { Film } from '@/types';
 
 type PanelTab = 'about' | 'pack' | 'similar' | 'reviews';

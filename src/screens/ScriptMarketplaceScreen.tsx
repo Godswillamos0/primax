@@ -10,6 +10,7 @@ import { Chip } from '@/components/ui/chip';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { NativeSelect } from '@/components/ui/input';
 import { Slider } from '@/components/ui/slider';
+import { moneyShort } from '@/lib/currency';
 import type { SeasonTheme } from '@/config/season';
 import type { ScriptItem } from '@/types';
 
@@ -104,7 +105,7 @@ export function ScriptMarketplaceScreen({
           <option value="all">All Licenses</option>
           <option value="non-exclusive">Non-Exclusive</option>
           <option value="exclusive">Exclusive Rights</option>
-          <option value="corev">Co-Revenue Share ($0)</option>
+          <option value="corev">Co-Revenue Share (0 upfront)</option>
         </NativeSelect>
       </label>
 
@@ -119,7 +120,7 @@ export function ScriptMarketplaceScreen({
       <div>
         <p className="mb-2 flex justify-between text-sm">
           <span className="font-semibold">Price Range</span>
-          <span className="text-muted-foreground">Up to ${maxPrice}</span>
+          <span className="text-muted-foreground">Up to {moneyShort(maxPrice)}</span>
         </p>
         <Slider
           aria-label="Maximum price"

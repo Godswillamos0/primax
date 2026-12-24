@@ -4,7 +4,8 @@ import { Bookmark, FileText, Gift, Pause, Play, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FadeUp } from '@/components/motion/FadeUp';
 import { TextReveal } from '@/components/motion/TextReveal';
-import { cn, money } from '@/lib/utils';
+import { moneyShort } from '@/lib/currency';
+import { cn } from '@/lib/utils';
 import type { Film } from '@/types';
 
 const SLIDE_MS = 8000;
@@ -41,7 +42,7 @@ export function HeroCarousel({
       ? 'Watch Free Holiday Short'
       : film.price === 0 || unlockedFilmIds.includes(film.id)
         ? 'Watch Full Film'
-        : `Watch Trailer / Unlock — ${Number.isInteger(film.price) ? `$${film.price}` : money(film.price)}`;
+        : `Watch Trailer / Unlock — ${moneyShort(film.price)}`;
 
   useEffect(() => {
     if (!playing) return;

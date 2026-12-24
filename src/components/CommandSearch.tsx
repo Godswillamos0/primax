@@ -5,7 +5,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { ALL_TOOLS, getCreatorById } from '@/data/mockData';
-import { priceLabel } from '@/lib/utils';
+import { moneyShort, priceLabel } from '@/lib/currency';
 import type { Creator, Film, ScriptItem } from '@/types';
 
 interface CommandSearchProps {
@@ -123,7 +123,7 @@ export function CommandSearch({
                   onClick={pick(() => onSelectScript(s.id))}
                   title={s.title}
                   note={`${s.format} · ${s.genre} · ${s.pageCount} pp`}
-                  end={`$${s.nonExclusivePrice}`}
+                  end={moneyShort(s.nonExclusivePrice)}
                 />
               ))}
             </Group>

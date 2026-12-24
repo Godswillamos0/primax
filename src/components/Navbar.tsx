@@ -15,6 +15,7 @@ import {
   User,
   Users,
 } from 'lucide-react';
+import { CurrencySelect } from '@/components/CurrencySelect';
 import { Logo } from '@/components/Logo';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -113,6 +114,8 @@ export function Navbar({
             <Button variant="ghost" size="icon" aria-label="Search" title="Search (Ctrl K)" onClick={onOpenSearch}>
               <Search className="size-5" />
             </Button>
+
+            <CurrencySelect />
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

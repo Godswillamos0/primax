@@ -1,6 +1,7 @@
 import { Bookmark, Check, Star } from 'lucide-react';
 import { getCreatorById } from '@/data/mockData';
-import { cn, priceLabel } from '@/lib/utils';
+import { priceLabel } from '@/lib/currency';
+import { cn } from '@/lib/utils';
 import type { Film } from '@/types';
 
 interface PosterCardProps {
