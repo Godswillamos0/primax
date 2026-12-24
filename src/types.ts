@@ -1,3 +1,5 @@
+import type { Currency } from '@/config/payments';
+
 export type ScreenId =
   | 'cinema'
   | 'watch'
@@ -96,7 +98,7 @@ export interface GiftOrder {
   deliveryDate: string;
   amount: number;
   redeemCode: string;
-  method: 'card' | 'primax';
+  method: Currency;
   createdAt: string;
 }
 

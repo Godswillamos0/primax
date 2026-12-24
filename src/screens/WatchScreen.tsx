@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { FadeUp } from '@/components/motion/FadeUp';
 import { TextReveal } from '@/components/motion/TextReveal';
+import { PriceInTokens } from '@/components/PaymentMethod';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
@@ -35,7 +36,8 @@ import { Slider } from '@/components/ui/slider';
 import { Tabs } from '@/components/ui/tabs';
 import type { SeasonTheme } from '@/config/season';
 import { getCreatorById, getScriptById } from '@/data/mockData';
-import { cn, money } from '@/lib/utils';
+import { money } from '@/lib/currency';
+import { cn } from '@/lib/utils';
 import type { CheckoutItem, Film } from '@/types';
 
 type InfoTab = 'about' | 'chapters' | 'pack' | 'reviews';
@@ -561,6 +563,7 @@ export function WatchScreen({
                 {film.price === 0 ? 'FREE' : money(film.price)}
               </span>
             </div>
+            {!isFreeOrUnlocked && <PriceInTokens usd={film.price} className="mt-4" />}
             <Button size="lg" className="mt-5 w-full" onClick={startWatching}>
               <Play className="fill-current" />
               {film.price === 0

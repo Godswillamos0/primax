@@ -10,7 +10,8 @@ import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import type { SeasonTheme } from '@/config/season';
 import { ALL_TOOLS, getCreatorById } from '@/data/mockData';
-import { cn, money, priceLabel } from '@/lib/utils';
+import { money, priceLabel } from '@/lib/currency';
+import { cn } from '@/lib/utils';
 import type { Film, ScriptItem } from '@/types';
 
 interface UploadWizardScreenProps {
@@ -300,9 +301,9 @@ export function UploadWizardScreen({
               <>
                 <div className="grid gap-4 sm:grid-cols-3">
                   {[
-                    { label: 'Stream Unlock ($)', val: streamPrice, set: setStreamPrice, hint: '0 = Free screening' },
-                    { label: '4K Download ($)', val: downloadPrice, set: setDownloadPrice, hint: 'ProRes + MP4' },
-                    { label: 'Production Pack ($)', val: packPrice, set: setPackPrice, hint: 'Prompts + LUTs' },
+                    { label: 'Stream Unlock (USDC)', val: streamPrice, set: setStreamPrice, hint: '0 = Free screening' },
+                    { label: '4K Download (USDC)', val: downloadPrice, set: setDownloadPrice, hint: 'ProRes + MP4' },
+                    { label: 'Production Pack (USDC)', val: packPrice, set: setPackPrice, hint: 'Prompts + LUTs' },
                   ].map((f) => (
                     <Field key={f.label} label={f.label} hint={f.hint}>
                       <Input type="number" min={0} step={0.5} value={f.val} onChange={(e) => f.set(Number(e.target.value))} />

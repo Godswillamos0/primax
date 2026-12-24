@@ -24,7 +24,8 @@ import { Field, Input, NativeSelect } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import type { SeasonTheme } from '@/config/season';
 import { REVENUE_DATA_30D, REVENUE_DATA_90D } from '@/data/mockData';
-import { cn, money, priceLabel } from '@/lib/utils';
+import { money, moneyShort, priceLabel } from '@/lib/currency';
+import { cn } from '@/lib/utils';
 import type { Film, GiftOrder, ScriptItem, TransactionRecord } from '@/types';
 
 interface DashboardScreenProps {
@@ -143,17 +144,17 @@ export function DashboardScreen({
               <Card className="p-0">
                 <dl className="grid grid-cols-2 lg:grid-cols-4">
                   {[
-                    ['Total Revenue', `$${totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, '+24.6%'],
+                    ['Total Revenue', money(totalRevenue), '+24.6%'],
                     ['Film Unlocks', '1,842', '+18.2%'],
                     ['Script Licenses', '41', '+31.0%'],
-                    ['Available Balance', '$2,418.90', 'Instant Payout'],
+                    ['Available Balance', money(2418.9), 'Instant Payout'],
                   ].map(([label, value, note], i) => (
                     <div
                       key={label}
                       className={cn('p-5 lg:p-6', i % 2 === 1 && 'border-l', i > 1 && 'border-t lg:border-t-0', i === 2 && 'lg:border-l')}
                     >
                       <dt className="text-sm text-muted-foreground">{label}</dt>
-                      <dd className="mt-1.5 text-xl font-bold tracking-tight sm:text-3xl">{value}</dd>
+                      <dd className="mt-1.5 text-base font-bold tracking-tight whitespace-nowrap sm:text-2xl lg:text-xl xl:text-2xl">{value}</dd>
                       <dd className="mt-1 text-xs text-muted-foreground sm:text-sm">{note}</dd>
                     </div>
                   ))}
@@ -202,11 +203,11 @@ export function DashboardScreen({
                         tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }}
                         axisLine={false}
                         tickLine={false}
-                        tickFormatter={(v) => `$${v}`}
+                        tickFormatter={(v) => moneyShort(v).split(' ')[0]}
                       />
                       <Tooltip
                         cursor={{ stroke: 'var(--muted-foreground)' }}
-                        formatter={(v) => [`$${v}`, 'revenue']}
+                        formatter={(v) => [money(Number(v)), 'revenue']}
                         contentStyle={{
                           background: 'var(--popover)',
                           border: '1px solid var(--border)',
@@ -252,10 +253,10 @@ export function DashboardScreen({
                 <CardTitle>Transparent Revenue Split Breakdown (Live Example)</CardTitle>
                 <dl className="mt-5 grid grid-cols-2 gap-5 sm:grid-cols-4">
                   {[
-                    ['Gross Sale', '$10.00'],
-                    ['Platform Fee', '$1.50'],
-                    ['Scriptwriter Split', '$2.00'],
-                    ['Your Net', '$6.50'],
+                    ['Gross Sale', money(10)],
+                    ['Platform Fee', money(1.5)],
+                    ['Scriptwriter Split', money(2)],
+                    ['Your Net', money(6.5)],
                   ].map(([k, v]) => (
                     <div key={k}>
                       <dt className="text-sm text-muted-foreground">{k}</dt>
@@ -422,24 +423,24 @@ export function DashboardScreen({
               <div className="flex flex-wrap items-end justify-between gap-6">
                 <div>
                   <p className="text-sm text-muted-foreground">Available for Withdrawal</p>
-                  <p className="mt-1 text-5xl font-bold tracking-[-0.03em]">$2,418.90</p>
+                  <p className="mt-1 text-5xl font-bold tracking-[-0.03em]">{money(2418.9)}</p>
                 </div>
                 <Button size="lg" disabled={withdrawn} onClick={() => setWithdrawn(true)}>
                   {withdrawn ? <Check /> : <ArrowUpRight />}
-                  {withdrawn ? 'Payout request queued' : 'Withdraw to Bank / $PRIMAX'}
+                  {withdrawn ? 'Payout request queued' : 'Withdraw to Wallet'}
                 </Button>
               </div>
               {withdrawn && (
                 <FadeUp>
                   <p role="status" className="mt-5 text-sm text-muted-foreground">
-                    Payout request queued — funds settle in &lt; 2 minutes via $PRIMAX or 1–2 business days via Stripe.
+                    Payout request queued — funds settle in &lt; 2 minutes on Solana.
                   </p>
                 </FadeUp>
               )}
               <dl className="mt-8 border-t text-sm">
                 {[
-                  ['Primary Payout Rail', 'Stripe Connect · USD Bank •••• 8821'],
-                  ['Instant Token Rail', '$PRIMAX Token · 7xKp...9vRm'],
+                  ['Primary Payout Rail', 'USDC on Solana'],
+                  ['Payout Wallet', '7xKp...9vRm'],
                 ].map(([k, v]) => (
                   <div key={k} className="flex justify-between gap-6 border-b py-4 last:border-0 last:pb-0">
                     <dt className="text-muted-foreground">{k}</dt>

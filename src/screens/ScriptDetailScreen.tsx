@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { ArrowLeft, Check, Lock } from 'lucide-react';
 import { FadeUp } from '@/components/motion/FadeUp';
 import { TextReveal } from '@/components/motion/TextReveal';
+import { PriceInTokens } from '@/components/PaymentMethod';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
 import { Tabs } from '@/components/ui/tabs';
 import { getCreatorById } from '@/data/mockData';
+import { moneyShort } from '@/lib/currency';
 import { cn } from '@/lib/utils';
 import type { CheckoutItem, ScriptItem, ScriptPreviewPage, UserState } from '@/types';
 
@@ -69,13 +71,13 @@ export function ScriptDetailScreen({
     {
       id: 'non-exclusive' as const,
       title: 'Non-Exclusive License',
-      price: `$${script.nonExclusivePrice}`,
+      price: moneyShort(script.nonExclusivePrice),
       note: 'Lower cost. Multiple AI animators can adapt this screenplay independently.',
     },
     {
       id: 'exclusive' as const,
       title: 'Exclusive Rights',
-      price: script.exclusiveSold ? 'Sold' : `$${script.exclusivePrice}`,
+      price: script.exclusiveSold ? 'Sold' : moneyShort(script.exclusivePrice),
       note: 'Full adaptation rights transferred to you. Immediately removes listing from marketplace.',
       disabled: script.exclusiveSold,
     },
@@ -84,7 +86,7 @@ export function ScriptDetailScreen({
           {
             id: 'corev' as const,
             title: 'Co-Revenue Share',
-            price: '$0 upfront',
+            price: '0 upfront',
             note: `Launch with zero upfront fee. Automatic ${script.coRevenuePercent}% revenue split sent to ${writer.name} on Primax sales.`,
           },
         ]
@@ -96,7 +98,7 @@ export function ScriptDetailScreen({
     ? 'Already Licensed'
     : licenseTier === 'corev'
       ? `Claim Co-Rev License (${script.coRevenuePercent}% split)`
-      : `License Script — $${selectedPrice}`;
+      : `License Script — ${moneyShort(selectedPrice)}`;
 
   return (
     <div className="container-page pt-24 pb-24 lg:pt-32 lg:pb-0">
@@ -228,6 +230,7 @@ export function ScriptDetailScreen({
                 );
               })}
             </div>
+            {selectedPrice > 0 && !alreadyOwned && <PriceInTokens usd={selectedPrice} className="mt-5" />}
             <Button size="lg" variant={alreadyOwned ? 'secondary' : 'default'} className="mt-5 w-full" disabled={alreadyOwned} onClick={handleCheckout}>
               {alreadyOwned && <Check />}
               {ctaLabel}

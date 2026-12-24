@@ -1,4 +1,5 @@
 import { getCreatorById } from '@/data/mockData';
+import { moneyShort } from '@/lib/currency';
 import { cn } from '@/lib/utils';
 import type { ScriptItem } from '@/types';
 
@@ -16,7 +17,7 @@ export function ScriptRow({ script, onSelect }: { script: ScriptItem; onSelect: 
       <button
         type="button"
         onClick={() => onSelect(script.id)}
-        className="group grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 px-1 py-6 text-left transition-[background-color,color,padding] duration-200 hover:bg-primary hover:px-5 hover:text-primary-foreground focus-visible:-outline-offset-2 md:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)_7rem]"
+        className="group grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 px-1 py-6 text-left transition-[background-color,color,padding] duration-200 hover:bg-primary hover:px-5 hover:text-primary-foreground focus-visible:-outline-offset-2 md:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)_9rem]"
       >
         <span className="min-w-0">
           <span className="block text-xl font-semibold tracking-tight sm:text-2xl">{script.title}</span>
@@ -39,8 +40,8 @@ export function ScriptRow({ script, onSelect }: { script: ScriptItem; onSelect: 
           )}
         </span>
         <span className="text-right">
-          <span className="block text-lg font-semibold">${script.nonExclusivePrice}</span>
-          <span className={cn(MUTED, 'block')}>/ ${script.exclusivePrice} excl.</span>
+          <span className="block text-lg font-semibold">{moneyShort(script.nonExclusivePrice)}</span>
+          <span className={cn(MUTED, 'block')}>/ {moneyShort(script.exclusivePrice)} excl.</span>
         </span>
       </button>
     </li>

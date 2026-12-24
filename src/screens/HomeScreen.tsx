@@ -26,7 +26,8 @@ import { NativeSelect } from '@/components/ui/input';
 import { Slider } from '@/components/ui/slider';
 import type { SeasonTheme } from '@/config/season';
 import { ADVENT_NIGHTS, FESTIVE_BUNDLES } from '@/data/mockData';
-import { cn, money } from '@/lib/utils';
+import { money } from '@/lib/currency';
+import { cn } from '@/lib/utils';
 import type { CheckoutItem, FestiveBundle, Film, RailCategory, ScriptItem } from '@/types';
 
 interface HomeScreenProps {
@@ -465,8 +466,8 @@ function ChristmasSection({
                 <p className="text-xs font-semibold">{b.badge}</p>
                 <p className="text-sm text-primary-foreground/75">{b.subtitle}</p>
               </div>
-              <p className="text-lg font-bold">
-                <s className="mr-2 text-sm font-normal text-primary-foreground/70">{money(b.originalPrice)}</s>
+              <p className="text-lg font-bold whitespace-nowrap">
+                <s className="mr-2 block text-sm sm:inline font-normal text-primary-foreground/70">{money(b.originalPrice)}</s>
                 {money(b.bundlePrice)}
               </p>
               <Button
