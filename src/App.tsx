@@ -21,6 +21,7 @@ import { Navbar } from './components/Navbar';
 import { CommandSearch } from './components/CommandSearch';
 import { CheckoutModal } from './components/CheckoutModal';
 import { GiftModal } from './components/GiftModal';
+import { useCurrency, useSolPriceUpdates } from './lib/currency';
 import { Footer } from './components/Footer';
 import { HomeScreen } from './screens/HomeScreen';
 import { WatchScreen } from './screens/WatchScreen';
@@ -63,6 +64,8 @@ function mapGiftOrder(order: GiftOrderDto): GiftOrder {
 }
 
 export function App() {
+  useCurrency();
+  useSolPriceUpdates();
   const [seasonTheme, setSeasonTheme] = useState<SeasonTheme>(() => resolveInitialSeasonTheme());
   const [screen, setScreen] = useState<ScreenId>('cinema');
   const [films, setFilms] = useState<Film[]>([]);

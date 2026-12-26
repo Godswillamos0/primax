@@ -103,7 +103,9 @@ export function CheckoutModal({
                 </div>
               </dl>
 
-              {!session && item.price > 0 && <PaymentMethod value={method} onChange={setMethod} />}
+              {!session && item.price > 0 && (
+                <PaymentMethod usd={item.price} value={method} onChange={setMethod} />
+              )}
               {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
               {!session ? (

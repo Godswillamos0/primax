@@ -6,7 +6,7 @@ import { PosterCard } from '@/components/PosterCard';
 import { ScriptRow } from '@/components/ScriptRow';
 import { Button } from '@/components/ui/button';
 import { Tabs } from '@/components/ui/tabs';
-import { money } from '@/lib/utils';
+import { money } from '@/lib/currency';
 import type { Creator, Film, ScriptItem } from '@/types';
 
 interface CreatorProfileScreenProps {

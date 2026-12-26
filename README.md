@@ -23,6 +23,22 @@ npm run dev
 Opens on http://localhost:5173. Brand colours are set at the top of `src/index.css`.
 For a separate API host, set `VITE_API_BASE_URL` to its `/api/v1` URL. Local Vite development proxies `/api` to `http://127.0.0.1:8000`.
 
+## Payments
+
+Buyers pay in USDC, USDT or SOL by scanning a Solana Pay QR code. Prices are stored in US dollars: USDC and USDT are charged one to one, SOL at the live rate.
+
+Copy `.env.example` to `.env`, set the values and restart the dev server:
+
+| Variable | What it does |
+| --- | --- |
+| `VITE_SOLANA_NETWORK` | `devnet` for testing (default), `mainnet-beta` for real payments |
+| `VITE_SOLANA_RECIPIENT` | Public address of the wallet that receives payments |
+| `VITE_SOLANA_RPC_URL` | RPC endpoint. Use your own provider on mainnet |
+
+With no wallet set, `npm run dev` runs checkout in demo mode and no money moves.
+
+Payments are confirmed in the browser for now. Before selling real content, the API must check each payment itself and pay out the splits.
+
 ## Run the backend
 
 FastAPI, PostgreSQL and Redis. Needs Docker.

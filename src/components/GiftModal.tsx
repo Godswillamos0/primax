@@ -101,7 +101,7 @@ export function GiftModal({ film, onClose, onCreateGift }: GiftModalProps) {
                 <Input type="datetime-local" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} />
               </Field>
               {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-              <PaymentMethod value={method} onChange={setMethod} />
+              <PaymentMethod usd={giftPrice} value={method} onChange={setMethod} />
               <Button type="submit" size="lg" className="w-full" disabled={processing}>
                 {processing && <Loader2 className="animate-spin" />}
                 {processing ? 'Creating gift order…' : `Create Gift Order · ${money(giftPrice)}`}
