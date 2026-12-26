@@ -4,7 +4,6 @@ import { PosterImage } from '@/components/PosterCard';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
-import { ALL_TOOLS, getCreatorById } from '@/data/mockData';
 import { priceLabel } from '@/lib/utils';
 import type { Creator, Film, ScriptItem } from '@/types';
 
@@ -66,7 +65,9 @@ export function CommandSearch({
             c.handle.toLowerCase().includes(q)
         )
         .slice(0, 3),
-      tools: ALL_TOOLS.filter((t) => !q || t.toLowerCase().includes(q)).slice(0, 5),
+      tools: Array.from(new Set(films.flatMap((film) => film.tools)))
+        .filter((tool) => !q || tool.toLowerCase().includes(q))
+        .slice(0, 5),
     };
   }, [query, films, scripts, creators]);
 
@@ -109,7 +110,7 @@ export function CommandSearch({
                     </span>
                   }
                   title={f.title}
-                  note={`${getCreatorById(f.creatorId).name} · ${f.genre} · ${f.runtime}`}
+                  note={`${f.creatorName} · ${f.genre} · ${f.runtime}`}
                   end={priceLabel(f.price)}
                 />
               ))}
@@ -136,7 +137,7 @@ export function CommandSearch({
                   onClick={pick(() => onSelectCreator(c.id))}
                   media={<Avatar initials={c.avatar} className="size-9 text-xs" />}
                   title={c.name}
-                  note={c.roles.join(', ')}
+                  note={c.bio}
                 />
               ))}
             </Group>

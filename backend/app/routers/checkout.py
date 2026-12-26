@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.models.models import Film, PayoutSplit, Purchase, Script, ScriptLicense, User
+from app.models.models import Film, GiftOrder, PayoutSplit, Purchase, Script, ScriptLicense, User
 from app.schemas.schemas import (
     CheckoutSessionIn,
     CheckoutSessionOut,
@@ -37,7 +37,7 @@ def create_checkout_session(
             provider_ref=existing.provider_ref,
             currency=existing.currency,
             gross_amount_cents=existing.gross_amount_cents,
-            payment_url=f"https://checkout.primax.studio/{existing.provider}/{existing.provider_ref}",
+            payment_url=None,
             status=existing.status,
         )
 
@@ -91,7 +91,29 @@ def create_checkout_session(
         provider_ref=purchase.provider_ref,
         currency=purchase.currency,
         gross_amount_cents=purchase.gross_amount_cents,
-        payment_url=f"https://checkout.primax.studio/{purchase.provider}/{purchase.provider_ref}",
+        payment_url=None,
+        status=purchase.status,
+    )
+
+
+@router.get("/checkout/session/{purchase_id}", response_model=CheckoutSessionOut)
+def get_checkout_session(
+    purchase_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    purchase = db.get(Purchase, purchase_id)
+    if not purchase:
+        raise HTTPException(status_code=404, detail="Checkout session not found")
+    if purchase.buyer_id != current_user.id:
+        raise HTTPException(status_code=403, detail="This checkout session belongs to another account")
+    return CheckoutSessionOut(
+        purchase_id=purchase.id,
+        provider=purchase.provider,
+        provider_ref=purchase.provider_ref,
+        currency=purchase.currency,
+        gross_amount_cents=purchase.gross_amount_cents,
+        payment_url=None,
         status=purchase.status,
     )
 
@@ -108,6 +130,16 @@ def get_my_library(
     )
     film_ids = {p.film_id for p in paid_purchases if p.film_id and p.item_type == "film"}
     pack_ids = {p.film_id for p in paid_purchases if p.film_id and p.item_type == "pack"}
+    redeemed_gift_ids = {
+        row.film_id
+        for row in db.query(GiftOrder)
+        .filter(
+            GiftOrder.recipient_email == current_user.email,
+            GiftOrder.status == "redeemed",
+        )
+        .all()
+    }
+    film_ids.update(redeemed_gift_ids)
 
     unlocked_films = (
         db.query(Film)
@@ -187,8 +219,11 @@ def get_dashboard_overview(
     recent_purchases = (
         db.query(Purchase)
         .options(joinedload(Purchase.splits))
+        .join(PayoutSplit, PayoutSplit.purchase_id == Purchase.id)
+        .filter(PayoutSplit.recipient_id == current_user.id)
         .filter(Purchase.status == "paid")
         .order_by(Purchase.paid_at.desc())
+        .distinct()
         .limit(10)
         .all()
     )

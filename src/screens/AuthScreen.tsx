@@ -1,23 +1,24 @@
-import { useEffect, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Logo, LogoMark } from '@/components/Logo';
 import { TextReveal } from '@/components/motion/TextReveal';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import type { UserState } from '@/types';
+import type { Film, UserState } from '@/types';
 
 interface AuthScreenProps {
-  onAuthComplete: (goal: UserState['onboardingGoal'], email: string) => void;
+  films: Film[];
+  onAuthComplete: (data: {
+    mode: 'signup' | 'signin';
+    goal: UserState['onboardingGoal'];
+    email: string;
+    password: string;
+    username: string;
+    displayName: string;
+  }) => Promise<void>;
   onCancel: () => void;
 }
-
-const FRAMES = [
-  { src: '/images/glass-horizon.jpg', title: 'Glass Horizon', by: 'Elena Rostova' },
-  { src: '/images/neon-courier.jpg', title: 'Rain Over Sector 04', by: 'Kenji Takahashi' },
-  { src: '/images/sunken-choir.jpg', title: 'Below the Thermocline', by: 'Sora Lindholm' },
-  { src: '/images/obelisk-sun.jpg', title: 'Obelisks of Red Sand', by: 'Amara Osei' },
-];
 
 const GOALS: Array<{ id: UserState['onboardingGoal']; desc: string }> = [
   { id: 'Watch Films', desc: 'Discover curated AI cinema & unlock 4K releases' },
@@ -25,34 +26,54 @@ const GOALS: Array<{ id: UserState['onboardingGoal']; desc: string }> = [
   { id: 'Sell Scripts', desc: 'License protected screenplays & earn co-rev splits' },
 ];
 
-export function AuthScreen({ onAuthComplete, onCancel }: AuthScreenProps) {
+export function AuthScreen({ films, onAuthComplete, onCancel }: AuthScreenProps) {
   const [mode, setMode] = useState<'signup' | 'signin'>('signup');
-  const [email, setEmail] = useState('maya@primax.studio');
-  const [password, setPassword] = useState('••••••••••');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [username, setUsername] = useState('');
+  const [displayName, setDisplayName] = useState('');
   const [goal, setGoal] = useState<UserState['onboardingGoal']>('Launch AI Movies');
   const [slide, setSlide] = useState(0);
-  const frame = FRAMES[slide];
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const frame = films[slide % Math.max(films.length, 1)];
 
   useEffect(() => {
-    const id = window.setInterval(() => setSlide((s) => (s + 1) % FRAMES.length), 5000);
+    if (films.length < 2) return;
+    const id = window.setInterval(() => setSlide((s) => (s + 1) % films.length), 5000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [films.length]);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      await onAuthComplete({ mode, goal, email, password, username, displayName });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to authenticate.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
-      <div className="relative hidden overflow-hidden lg:block">
-        <AnimatePresence initial={false}>
-          <motion.img
-            key={frame.src}
-            src={frame.src}
-            alt=""
-            className="absolute inset-0 size-full object-cover"
-            initial={{ opacity: 0, scale: 1.08 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ opacity: { duration: 1 }, scale: { duration: 6, ease: 'linear' } }}
-          />
-        </AnimatePresence>
+      <div className="relative hidden overflow-hidden bg-card lg:block">
+        {frame && (
+          <AnimatePresence initial={false}>
+            <motion.img
+              key={frame.id}
+              src={frame.thumbnail}
+              alt=""
+              className="absolute inset-0 size-full object-cover"
+              initial={{ opacity: 0, scale: 1.08 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ opacity: { duration: 1 }, scale: { duration: 6, ease: 'linear' } }}
+            />
+          </AnimatePresence>
+        )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/85 to-transparent" />
         <div className="absolute inset-x-10 bottom-10">
           <p className="text-sm font-semibold text-primary">Now Showing on Primax</p>
@@ -61,9 +82,7 @@ export function AuthScreen({ onAuthComplete, onCancel }: AuthScreenProps) {
             text="Cinema-first streaming meets script-to-screen."
             className="mt-3 max-w-lg text-5xl leading-[1.05] font-bold tracking-[-0.03em]"
           />
-          <p className="mt-4 text-foreground/80">
-            {frame.title} — Directed by {frame.by}
-          </p>
+          {frame && <p className="mt-4 text-foreground/80">{frame.title} · {frame.creatorName}</p>}
         </div>
         <LogoMark className="absolute top-10 left-10 h-9 text-primary" />
       </div>
@@ -89,20 +108,20 @@ export function AuthScreen({ onAuthComplete, onCancel }: AuthScreenProps) {
               : 'Sign in to access your unlocked films, scripts, and studio console.'}
           </p>
 
-          <Button variant="outline" size="lg" className="mt-8 w-full" onClick={() => onAuthComplete(goal, email)}>
-            Continue with Google
-          </Button>
-          <div className="my-6 flex items-center gap-4 text-sm text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
-            OR WITH EMAIL
-          </div>
-
           <form
             className="space-y-5"
-            onSubmit={(e) => {
-              e.preventDefault();
-              onAuthComplete(goal, email);
-            }}
+            onSubmit={submit}
           >
+            {mode === 'signup' && (
+              <>
+                <Field label="Display Name">
+                  <Input required minLength={1} maxLength={80} value={displayName} onChange={(e) => setDisplayName(e.target.value)} className="h-12" />
+                </Field>
+                <Field label="Username" hint="Letters, numbers, dots, underscores, or hyphens.">
+                  <Input required minLength={3} maxLength={32} pattern="[A-Za-z0-9_.-]+" value={username} onChange={(e) => setUsername(e.target.value)} className="h-12" />
+                </Field>
+              </>
+            )}
             <Field label="Email Address">
               <Input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-12" />
             </Field>
@@ -116,6 +135,8 @@ export function AuthScreen({ onAuthComplete, onCancel }: AuthScreenProps) {
                 className="h-12"
               />
             </Field>
+
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
             {mode === 'signup' && (
               <div>
@@ -148,8 +169,8 @@ export function AuthScreen({ onAuthComplete, onCancel }: AuthScreenProps) {
               </div>
             )}
 
-            <Button type="submit" size="lg" className="w-full">
-              {mode === 'signup' ? 'Create Account & Continue' : 'Sign In to Primax'}
+            <Button type="submit" size="lg" className="w-full" disabled={submitting}>
+              {submitting ? 'Please wait…' : mode === 'signup' ? 'Create Account & Continue' : 'Sign In to Primax'}
             </Button>
           </form>
 

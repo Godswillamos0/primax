@@ -9,14 +9,19 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
 from app.core.security import get_current_user, get_optional_user
-from app.models.models import Film, Purchase, Script, ScriptLicense, User
+from app.models.models import Film, GiftOrder, Purchase, Script, ScriptLicense, User
 from app.schemas.schemas import (
     FilmCreate,
     FilmOut,
     FilmUploadUrlsOut,
+    MediaDownloadOut,
     PlaybackTokenOut,
 )
-from app.services.storage_r2 import create_presigned_upload_url
+from app.services.storage_r2 import (
+    create_presigned_download_url,
+    create_presigned_upload_url,
+    object_exists,
+)
 from app.services.streaming import create_signed_playback_token
 
 router = APIRouter(prefix="/films", tags=["Films"])
@@ -91,7 +96,16 @@ def get_film_playback_token(
             )
             .first()
         )
-        unlocked = paid_purchase is not None
+        gifted_unlock = (
+            db.query(GiftOrder)
+            .filter(
+                GiftOrder.film_id == film.id,
+                GiftOrder.recipient_email == current_user.email,
+                GiftOrder.status == "redeemed",
+            )
+            .first()
+        )
+        unlocked = paid_purchase is not None or gifted_unlock is not None
 
     if not unlocked:
         raise HTTPException(status_code=402, detail="Film unlock required to stream full runtime")
@@ -105,6 +119,33 @@ def get_film_playback_token(
         hls_url=hls_url,
         token=token,
         expires_in_seconds=3600,
+    )
+
+
+@router.get("/{film_id}/pack-download", response_model=MediaDownloadOut)
+def get_film_pack_download(
+    film_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    film = db.get(Film, film_id)
+    if not film or not film.pack_r2_key:
+        raise HTTPException(status_code=404, detail="Production pack not found")
+    purchase = (
+        db.query(Purchase)
+        .filter(
+            Purchase.buyer_id == current_user.id,
+            Purchase.film_id == film.id,
+            Purchase.item_type == "pack",
+            Purchase.status == "paid",
+        )
+        .first()
+    )
+    if not purchase:
+        raise HTTPException(status_code=403, detail="An active production pack purchase is required")
+    return MediaDownloadOut(
+        download_url=create_presigned_download_url(film.pack_r2_key, expires_in=300),
+        expires_in_seconds=300,
     )
 
 
@@ -132,8 +173,8 @@ def create_draft_film(
         writer_rev_pct = lic.agreed_rev_share_pct if lic else script.default_rev_share_pct
 
     film_id = uuid.uuid4()
-    thumb_key = payload.thumbnail_r2_key or f"films/{film_id}/thumbnail.jpg"
-    poster_key = payload.poster_r2_key or f"films/{film_id}/poster.jpg"
+    thumb_key = payload.thumbnail_r2_key or f"images/films/{film_id}/thumbnail.jpg"
+    poster_key = payload.poster_r2_key or f"images/films/{film_id}/poster.jpg"
 
     film = Film(
         id=film_id,
@@ -149,24 +190,28 @@ def create_draft_film(
         trailer_video_id=f"trailer-{film_id.hex[:10]}",
         thumbnail_r2_key=thumb_key,
         poster_r2_key=poster_key,
-        pack_r2_key=f"films/{film_id}/production-pack.zip" if payload.pack_price_cents else None,
+        pack_r2_key=f"video/films/{film_id}/production-pack.zip" if payload.pack_price_cents else None,
         price_cents=payload.price_cents,
         pack_price_cents=payload.pack_price_cents,
         writer_rev_share_pct=writer_rev_pct,
         status="draft",
     )
+    upload_urls = {
+        "main_video": create_presigned_upload_url(f"video/films/{film.id}/master.mp4"),
+        "trailer": create_presigned_upload_url(f"video/films/{film.id}/trailer.mp4"),
+        "thumbnail": create_presigned_upload_url(thumb_key),
+        "poster": create_presigned_upload_url(poster_key),
+    }
+    if film.pack_r2_key:
+        upload_urls["production_pack"] = create_presigned_upload_url(film.pack_r2_key)
+
     db.add(film)
     db.commit()
     db.refresh(film)
 
     return FilmUploadUrlsOut(
         film=film,
-        upload_urls={
-            "main_video": create_presigned_upload_url(f"films/{film.id}/master.mp4"),
-            "trailer": create_presigned_upload_url(f"films/{film.id}/trailer.mp4"),
-            "thumbnail": create_presigned_upload_url(thumb_key),
-            "poster": create_presigned_upload_url(poster_key),
-        },
+        upload_urls=upload_urls,
     )
 
 
@@ -181,8 +226,17 @@ def publish_film(
         raise HTTPException(status_code=404, detail="Film not found")
     if film.creator_id != current_user.id and current_user.role != "admin":
         raise HTTPException(status_code=403, detail="Only the creator can publish this film")
-    if not film.thumbnail_r2_key or not film.stream_video_id:
-        raise HTTPException(status_code=400, detail="Required media assets missing before publish")
+    required_assets = [
+        f"video/films/{film.id}/master.mp4",
+        f"video/films/{film.id}/trailer.mp4",
+        film.thumbnail_r2_key,
+    ]
+    if film.poster_r2_key:
+        required_assets.append(film.poster_r2_key)
+    if not all(object_exists(key) for key in required_assets):
+        raise HTTPException(status_code=400, detail="Required media assets must be uploaded before publishing")
+    if not film.stream_video_id:
+        raise HTTPException(status_code=400, detail="A Cloudflare Stream video asset is required before publishing")
 
     film.status = "published"
     film.published_at = datetime.now(timezone.utc)

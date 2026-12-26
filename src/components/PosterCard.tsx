@@ -1,5 +1,4 @@
-import { Bookmark, Check, Star } from 'lucide-react';
-import { getCreatorById } from '@/data/mockData';
+import { Bookmark, Check } from 'lucide-react';
 import { cn, priceLabel } from '@/lib/utils';
 import type { Film } from '@/types';
 
@@ -42,7 +41,7 @@ export function PosterCard({ film, saved, unlocked, active, onSelect, onToggleSa
           <PosterImage film={film} className="transition-transform duration-500 ease-out group-hover:scale-105" />
         </span>
         <span className="mt-3 block truncate text-base font-semibold">{film.title}</span>
-        <span className="block truncate text-sm text-muted-foreground">{getCreatorById(film.creatorId).name}</span>
+        <span className="block truncate text-sm text-muted-foreground">{film.creatorName}</span>
       </button>
       <div className="mt-1 flex items-center justify-between gap-2 text-sm text-muted-foreground">
         <span className="flex items-center gap-1">
@@ -64,8 +63,6 @@ export function PosterCard({ film, saved, unlocked, active, onSelect, onToggleSa
           >
             <Bookmark className={cn('size-4', saved && 'fill-foreground text-foreground')} />
           </button>
-          <Star className="size-3.5 fill-primary text-primary" />
-          <span className="font-medium text-foreground">{film.rating}</span>
         </span>
       </div>
     </article>

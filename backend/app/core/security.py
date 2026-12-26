@@ -37,10 +37,6 @@ def get_current_user(
     x_demo_user: Optional[str] = Header(default=None),
     db: Session = Depends(get_db),
 ) -> User:
-    """
-    Resolves the authenticated user from a Bearer JWT, or falls back in local dev
-    to `X-Demo-User` username or the seeded demo creator (`maya.chen`) when unauthenticated.
-    """
     if authorization and authorization.lower().startswith("bearer "):
         token = authorization.split(" ", 1)[1].strip()
         payload = decode_access_token(token)
@@ -50,18 +46,12 @@ def get_current_user(
             raise HTTPException(status_code=401, detail="User not found")
         return user
 
-    if x_demo_user:
+    if settings.ENABLE_DEMO_AUTH and x_demo_user:
         user = db.query(User).filter(User.username == x_demo_user).first()
         if user:
             return user
 
-    # Default local demo user so interactive storefront/studio calls work immediately
-    user = db.query(User).filter(User.username == "maya.chen").first()
-    if not user:
-        user = db.query(User).first()
-    if not user:
-        raise HTTPException(status_code=401, detail="Authentication required")
-    return user
+    raise HTTPException(status_code=401, detail="Authentication required")
 
 
 def get_optional_user(

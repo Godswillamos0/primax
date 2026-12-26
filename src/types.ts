@@ -24,11 +24,9 @@ export interface ChapterMarker {
 export interface FilmComment {
   id: string;
   author: string;
-  handle: string;
-  avatar: string;
-  timeAgo: string;
+  username: string;
   text: string;
-  likes: number;
+  createdAt: string;
 }
 
 export interface Film {
@@ -37,15 +35,14 @@ export interface Film {
   logline: string;
   synopsis: string;
   creatorId: string;
+  creatorName: string;
   genre: string;
   rails: RailCategory[];
   runtime: string;
   runtimeSeconds: number;
   trailerSeconds: number;
   year: number;
-  resolution: '4K' | '1440p' | '1080p';
   price: number; // 0 = FREE
-  downloadPrice: number;
   packPrice: number;
   thumbnail: string;
   thumbnailFilter?: string;
@@ -57,8 +54,8 @@ export interface Film {
   tools: string[];
   chapters: ChapterMarker[];
   packContents: string[];
-  views: number;
-  rating: string;
+  views?: number;
+  rating?: string;
   comments: FilmComment[];
   holiday?: boolean;
   inChristmasBundle?: boolean;
@@ -93,10 +90,10 @@ export interface GiftOrder {
   filmTitle: string;
   recipientEmail: string;
   note: string;
-  deliveryDate: string;
-  amount: number;
-  redeemCode: string;
-  method: 'card' | 'primax';
+  deliveryAt: string | null;
+  status: 'pending' | 'paid' | 'redeemed' | 'cancelled';
+  checkoutUrl: string | null;
+  redeemCode: string | null;
   createdAt: string;
 }
 
@@ -113,8 +110,9 @@ export interface ScriptItem {
   id: string;
   title: string;
   writerId: string;
-  genre: 'Sci-Fi' | 'Cyberpunk' | 'Thriller' | 'Drama' | 'Afrofuturism' | 'Horror';
-  format: 'Feature' | 'Short Film' | 'Pilot Episode' | 'Ad/Spec';
+  writerName: string;
+  genre: string;
+  format: string;
   pageCount: number;
   logline: string;
   nonExclusivePrice: number;
@@ -138,34 +136,26 @@ export interface Creator {
   name: string;
   handle: string;
   avatar: string;
-  banner: string;
+  banner?: string;
   verified: boolean;
-  roles: Array<'AI Director' | 'Scriptwriter' | 'Sound Designer' | 'Worldbuilder'>;
+  roles: string[];
   bio: string;
-  location: string;
-  followers: number;
-  totalViews: string;
+  location?: string;
+  followers?: number;
+  totalViews?: string;
   spotlightFilmId?: string;
-  socials: { x?: string; instagram?: string; website?: string };
-  joined: string;
+  socials?: { x?: string; instagram?: string; website?: string };
+  joined?: string;
   tools: string[];
 }
 
 export interface CheckoutItem {
-  type: 'film-rent' | 'film-4k' | 'film-pack' | 'script-non-exclusive' | 'script-exclusive' | 'festive-bundle';
+  type: 'film-rent' | 'film-pack' | 'script-non-exclusive' | 'script-exclusive';
   id: string;
   title: string;
   subtitle: string;
   thumbnail?: string;
   price: number;
-  originalPrice?: number;
-  platformFee: number;
-  writerSplit?: number;
-  writerName?: string;
-  creatorNet: number;
-  isCoRevenue?: boolean;
-  coRevenuePercent?: number;
-  bundleFilmIds?: string[];
 }
 
 export interface TransactionRecord {
@@ -192,11 +182,12 @@ export interface NotificationItem {
 }
 
 export interface UserState {
+  id: string;
   signedIn: boolean;
   name: string;
   handle: string;
   email: string;
-  ip: string;
+  ip?: string;
   avatar: string;
   onboardingGoal: 'Watch Films' | 'Launch AI Movies' | 'Sell Scripts';
 }

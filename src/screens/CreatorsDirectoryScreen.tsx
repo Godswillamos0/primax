@@ -75,16 +75,13 @@ export function CreatorsDirectoryScreen({
                     </button>
                   </h2>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    {creator.handle} · {creator.roles.join(', ')} · {creator.location}
+                    {creator.handle}{creator.verified ? ' · Verified creator' : ''}
                   </p>
                   <p className="mt-3 line-clamp-2 max-w-xl leading-relaxed text-foreground/85">{creator.bio}</p>
                 </div>
                 <div className="flex items-center justify-between gap-6 md:flex-col md:items-end">
                   <p className="text-sm text-muted-foreground md:text-right">
-                    <span className="block text-foreground">
-                      {creator.followers.toLocaleString('en-US')} followers
-                    </span>
-                    {work}
+                    <span className="block text-foreground">{work || 'No published work yet'}</span>
                   </p>
                   <Button
                     variant={following ? 'secondary' : 'outline'}

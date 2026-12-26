@@ -3,8 +3,9 @@ from decimal import Decimal
 from typing import List, Literal, Optional
 import uuid
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
+from app.core.config import settings
 
 class CreatorSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -43,6 +44,18 @@ class FilmOut(BaseModel):
     status: str
     published_at: Optional[datetime] = None
     creator: Optional[CreatorSummary] = None
+
+    @computed_field
+    @property
+    def thumbnail_url(self) -> str:
+        return f"{settings.R2_PUBLIC_BASE_URL.rstrip('/')}/{self.thumbnail_r2_key.lstrip('/')}"
+
+    @computed_field
+    @property
+    def poster_url(self) -> Optional[str]:
+        if not self.poster_r2_key:
+            return None
+        return f"{settings.R2_PUBLIC_BASE_URL.rstrip('/')}/{self.poster_r2_key.lstrip('/')}"
 
 
 class FilmCreate(BaseModel):
@@ -93,6 +106,11 @@ class ScriptOut(BaseModel):
     created_at: datetime
     writer: Optional[CreatorSummary] = None
 
+    @computed_field
+    @property
+    def preview_url(self) -> str:
+        return f"{settings.API_V1_PREFIX}/scripts/{self.id}/preview"
+
 
 class ScriptCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
@@ -108,11 +126,27 @@ class ScriptCreate(BaseModel):
     default_rev_share_pct: Decimal = Field(default=Decimal("0.00"), ge=0, le=90)
 
 
+class ScriptUploadUrlsOut(BaseModel):
+    script: ScriptOut
+    upload_urls: dict[str, str]
+
+
 class ScriptDownloadOut(BaseModel):
     script_id: uuid.UUID
     download_url: str
     expires_in_seconds: int
     certificate_url: Optional[str] = None
+
+
+class ScriptPreviewOut(BaseModel):
+    script_id: uuid.UUID
+    preview_url: str
+    expires_in_seconds: int
+
+
+class MediaDownloadOut(BaseModel):
+    download_url: str
+    expires_in_seconds: int
 
 
 class CheckoutSessionIn(BaseModel):
@@ -129,7 +163,7 @@ class CheckoutSessionOut(BaseModel):
     provider_ref: str
     currency: str
     gross_amount_cents: int
-    payment_url: str
+    payment_url: Optional[str] = None
     status: str
 
 
@@ -173,3 +207,79 @@ class LibraryOut(BaseModel):
     unlocked_films: List[FilmOut]
     licensed_scripts: List[ScriptOut]
     production_packs: List[FilmOut]
+
+
+class AuthRegisterIn(BaseModel):
+    email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    username: str = Field(min_length=3, max_length=32, pattern=r"^[a-zA-Z0-9_.-]+$")
+    display_name: str = Field(min_length=1, max_length=80)
+    password: str = Field(min_length=10, max_length=128)
+    role: Literal["viewer", "creator"] = "viewer"
+
+
+class AuthLoginIn(BaseModel):
+    email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: str = Field(min_length=1, max_length=128)
+
+
+class AuthUserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    email: str
+    username: str
+    display_name: str
+    role: str
+    avatar_url: Optional[str] = None
+
+
+class AuthSessionOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: AuthUserOut
+
+
+class FilmCommentCreate(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class FilmCommentOut(BaseModel):
+    id: uuid.UUID
+    author: str
+    username: str
+    text: str
+    created_at: datetime
+
+
+class NotificationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    title: str
+    body: str
+    kind: str
+    is_read: bool
+    created_at: datetime
+
+
+class GiftCreateIn(BaseModel):
+    film_id: uuid.UUID
+    recipient_email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    note: str = Field(default="", max_length=500)
+    delivery_at: Optional[datetime] = None
+    provider: Literal["paystack", "stripe", "primax"] = "paystack"
+
+
+class GiftOrderOut(BaseModel):
+    id: uuid.UUID
+    film_id: uuid.UUID
+    film_title: str
+    purchase_id: uuid.UUID
+    provider_ref: str
+    recipient_email: str
+    note: str
+    delivery_at: Optional[datetime]
+    status: str
+    checkout_url: Optional[str] = None
+    redeem_code: Optional[str] = None
+    created_at: datetime

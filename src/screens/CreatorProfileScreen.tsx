@@ -39,12 +39,13 @@ export function CreatorProfileScreen({
   const [tab, setTab] = useState<ProfileTab>('films');
   const creatorFilms = films.filter((f) => f.creatorId === creator.id);
   const creatorScripts = scripts.filter((s) => s.writerId === creator.id);
-  const spotlight = films.find((f) => f.id === creator.spotlightFilmId) ?? creatorFilms[0];
+  const spotlight = creatorFilms[0];
+  const banner = creator.banner || spotlight?.thumbnail;
 
   return (
     <div>
-      <section className="relative flex min-h-[520px] items-end overflow-hidden lg:min-h-[600px]">
-        <img src={creator.banner} alt="" className="absolute inset-0 size-full object-cover" />
+      <section className="relative flex min-h-[520px] items-end overflow-hidden bg-card lg:min-h-[600px]">
+        {banner && <img src={banner} alt="" className="absolute inset-0 size-full object-cover" />}
         <div className="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-background/20" />
         <div className="container-page relative pt-32 pb-10">
           <TextReveal
@@ -55,11 +56,7 @@ export function CreatorProfileScreen({
           <FadeUp delay={0.25} className="mt-5 flex flex-wrap items-end justify-between gap-6">
             <div className="max-w-2xl">
               <p className="text-sm">
-                {creator.handle} · {(creator.followers + (followed ? 1 : 0)).toLocaleString('en-US')} followers ·{' '}
-                {creator.totalViews} total views
-              </p>
-              <p className="mt-1 text-sm font-semibold text-primary">
-                {creator.roles.join(' · ')}
+                {creator.handle}{creator.verified ? ' · Verified creator' : ''}
               </p>
               <p className="mt-3 text-base leading-relaxed text-foreground/85 sm:text-lg">{creator.bio}</p>
             </div>
@@ -73,7 +70,7 @@ export function CreatorProfileScreen({
                   <Play className="fill-current" /> Watch Spotlight
                 </Button>
               )}
-              {creator.socials.website && (
+              {creator.socials?.website && (
                 <Button asChild size="icon" variant="secondary" className="size-12">
                   <a
                     href={`https://${creator.socials.website}`}
@@ -138,7 +135,7 @@ export function CreatorProfileScreen({
                 <li key={film.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b py-5">
                   <div className="min-w-0 flex-1">
                     <p className="text-lg font-semibold">{film.title} — Production Pack</p>
-                    <p className="text-sm text-muted-foreground">{film.packContents.join(', ')}</p>
+                    <p className="text-sm text-muted-foreground">Production pack listed by the creator.</p>
                   </div>
                   <span className="font-semibold">{money(film.packPrice)}</span>
                   <Button variant="secondary" size="sm" onClick={() => onSelectFilm(film.id)}>
@@ -152,13 +149,9 @@ export function CreatorProfileScreen({
           {tab === 'about' && (
             <dl className="max-w-2xl border-t">
               {[
-                ['Studio Manifesto', creator.bio],
-                ['Tools', creator.tools.join(', ')],
-                ['Location', creator.location],
-                ['Joined Primax', creator.joined],
-                ['Total Views', creator.totalViews],
-                ...(creator.socials.x ? [['X / Twitter', `@${creator.socials.x}`]] : []),
-                ...(creator.socials.instagram ? [['Instagram', `@${creator.socials.instagram}`]] : []),
+                ['Username', creator.handle],
+                ['Verified', creator.verified ? 'Yes' : 'No'],
+                ...(creator.bio ? [['About', creator.bio]] : []),
               ].map(([k, v]) => (
                 <div key={k} className="grid grid-cols-[120px_1fr] gap-4 border-b py-4 sm:grid-cols-[200px_1fr]">
                   <dt className="text-muted-foreground">{k}</dt>

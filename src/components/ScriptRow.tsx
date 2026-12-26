@@ -1,4 +1,3 @@
-import { getCreatorById } from '@/data/mockData';
 import { cn } from '@/lib/utils';
 import type { ScriptItem } from '@/types';
 
@@ -20,7 +19,7 @@ export function ScriptRow({ script, onSelect }: { script: ScriptItem; onSelect: 
       >
         <span className="min-w-0">
           <span className="block text-xl font-semibold tracking-tight sm:text-2xl">{script.title}</span>
-          <span className={cn(MUTED, 'mt-0.5 block')}>written by {getCreatorById(script.writerId).name}</span>
+          <span className={cn(MUTED, 'mt-0.5 block')}>written by {script.writerName}</span>
           <span className="mt-2 line-clamp-2 max-w-xl text-sm leading-relaxed text-foreground/85 transition-colors group-hover:text-primary-foreground">
             {script.logline}
           </span>
@@ -30,7 +29,7 @@ export function ScriptRow({ script, onSelect }: { script: ScriptItem; onSelect: 
             {script.genre} / {script.format}
           </span>
           <span className="block">
-            {script.pageCount} pages · {script.licenseCount} adaptations
+            {script.pageCount} pages
           </span>
           {tags.length > 0 && (
             <span className="mt-1 block font-medium text-foreground transition-colors group-hover:text-primary-foreground">

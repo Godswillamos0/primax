@@ -1,12 +1,14 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.core.database import Base, SessionLocal, engine
-from app.routers import checkout, creators, films, scripts, webhooks
+from app.routers import auth, checkout, creators, films, scripts, social, webhooks
 from app.seed import seed_initial_data
+from app.services.storage_r2 import R2NotConfiguredError
 
 
 @asynccontextmanager
@@ -24,9 +26,15 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
+@app.exception_handler(R2NotConfiguredError)
+async def r2_not_configured_handler(_request: Request, error: R2NotConfiguredError):
+    return JSONResponse(status_code=503, content={"detail": str(error)})
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=[origin.strip() for origin in settings.CORS_ORIGINS.split(",") if origin.strip()],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -46,5 +54,7 @@ def health_check():
 app.include_router(films.router, prefix=settings.API_V1_PREFIX)
 app.include_router(scripts.router, prefix=settings.API_V1_PREFIX)
 app.include_router(creators.router, prefix=settings.API_V1_PREFIX)
+app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
+app.include_router(social.router, prefix=settings.API_V1_PREFIX)
 app.include_router(checkout.router, prefix=settings.API_V1_PREFIX)
 app.include_router(webhooks.router, prefix=settings.API_V1_PREFIX)

@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Bookmark, Check, Play, Star, X } from 'lucide-react';
+import { Bookmark, Check, Play, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs } from '@/components/ui/tabs';
 import { TextReveal } from '@/components/motion/TextReveal';
 import { PosterImage } from '@/components/PosterCard';
-import { getCreatorById } from '@/data/mockData';
 import { money, priceLabel } from '@/lib/utils';
 import type { Film } from '@/types';
 
@@ -85,13 +84,8 @@ export function FilmDetailPanel({
           <div className="relative flex min-h-[440px] flex-col justify-between gap-10 p-6 sm:p-10">
             <div className="max-w-2xl pr-10">
               <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                <span className="flex items-center gap-1.5 text-base font-semibold">
-                  <Star className="size-4 fill-primary text-primary" />
-                  {film.rating}
-                </span>
                 <span>{film.genre}</span>
                 <span>{film.runtime}</span>
-                <span>{film.year}</span>
               </p>
               <TextReveal
                 key={film.id}
@@ -105,13 +99,13 @@ export function FilmDetailPanel({
                   <>
                     <p>{film.logline}</p>
                     <p className="mt-3 text-sm text-muted-foreground">
-                      {getCreatorById(film.creatorId).name} · {film.tools.join(', ')}
+                      {film.creatorName}{film.tools.length ? ` · ${film.tools.join(', ')}` : ''}
                     </p>
                   </>
                 )}
                 {tab === 'pack' && (
                   <>
-                    <p>Included in Production Pack: {money(film.packPrice)}</p>
+                    <p>Production Pack: {money(film.packPrice)}</p>
                     <ul className="mt-3 space-y-1.5 text-sm">
                       {film.packContents.map((c) => (
                         <li key={c} className="flex gap-2">

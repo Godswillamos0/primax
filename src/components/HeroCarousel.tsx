@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Bookmark, FileText, Gift, Pause, Play, Star } from 'lucide-react';
+import { Bookmark, FileText, Gift, Pause, Play } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FadeUp } from '@/components/motion/FadeUp';
 import { TextReveal } from '@/components/motion/TextReveal';
@@ -13,7 +13,6 @@ interface HeroCarouselProps {
   films: Film[];
   savedFilmIds: string[];
   unlockedFilmIds: string[];
-  isChristmas: boolean;
   onGift: (film: Film) => void;
   onSelectScript: (scriptId: string) => void;
   onWatch: (filmId: string) => void;
@@ -24,7 +23,6 @@ export function HeroCarousel({
   films,
   savedFilmIds,
   unlockedFilmIds,
-  isChristmas,
   onWatch,
   onGift,
   onSelectScript,
@@ -37,11 +35,9 @@ export function HeroCarousel({
   const saved = savedFilmIds.includes(film.id);
 
   const watchLabel =
-    isChristmas && film.featured
-      ? 'Watch Free Holiday Short'
-      : film.price === 0 || unlockedFilmIds.includes(film.id)
-        ? 'Watch Full Film'
-        : `Watch Trailer / Unlock — ${Number.isInteger(film.price) ? `$${film.price}` : money(film.price)}`;
+    film.price === 0 || unlockedFilmIds.includes(film.id)
+      ? 'Watch Film'
+      : `Unlock — ${Number.isInteger(film.price) ? `$${film.price}` : money(film.price)}`;
 
   useEffect(() => {
     if (!playing) return;
@@ -81,21 +77,12 @@ export function HeroCarousel({
       <div className="container-page relative pt-32 pb-10 lg:pb-14">
         <div key={film.id} className="max-w-4xl">
           {film.featured && (
-            <FadeUp className="mb-4 flex flex-wrap gap-x-4 text-sm font-semibold">
-              <span className="text-primary">{isChristmas ? 'CHRISTMAS SPECIAL · 2026' : 'FEATURED RELEASE'}</span>
-              <span>{isChristmas ? 'Winter Screening Room' : 'Primax Original'}</span>
-            </FadeUp>
+            <FadeUp className="mb-4 text-sm font-semibold text-primary">FEATURED RELEASE</FadeUp>
           )}
           <FadeUp className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-            <span className="flex items-center gap-1.5 text-base font-semibold">
-              <Star className="size-4 fill-primary text-primary" />
-              {film.rating}
-            </span>
-            <span>{film.resolution}</span>
             <span>{film.runtime}</span>
             <span>{film.genre}</span>
-            <span>{film.year}</span>
-            <span>{film.tools[0]}</span>
+            {film.tools[0] && <span>{film.tools[0]}</span>}
           </FadeUp>
           <TextReveal
             as="h1"
@@ -111,11 +98,9 @@ export function HeroCarousel({
               <Play className="fill-current" />
               {watchLabel}
             </Button>
-            {isChristmas && (
-              <Button size="lg" variant="secondary" className="order-2 sm:order-none" onClick={() => onGift(film)}>
-                <Gift /> Gift This Film
-              </Button>
-            )}
+            <Button size="lg" variant="secondary" className="order-2 sm:order-none" onClick={() => onGift(film)}>
+              <Gift /> Gift This Film
+            </Button>
             {film.scriptId && (
               <Button size="lg" variant="secondary" className="order-2 sm:order-none" onClick={() => onSelectScript(film.scriptId!)}>
                 <FileText /> View Script
@@ -160,7 +145,7 @@ export function HeroCarousel({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={playing ? 'Pause trailer loop' : 'Play trailer loop'}
+            aria-label={playing ? 'Pause featured films' : 'Play featured films'}
             onClick={() => setPlaying((p) => !p)}
           >
             {playing ? <Pause /> : <Play />}

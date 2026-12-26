@@ -6,11 +6,14 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { money } from '@/lib/utils';
 import type { CheckoutItem } from '@/types';
+import type { CheckoutSessionDto } from '@/lib/api';
 
 interface CheckoutModalProps {
   item: CheckoutItem | null;
   onClose: () => void;
-  onComplete: (item: CheckoutItem, method: 'card' | 'primax') => void;
+  onCreateSession: (item: CheckoutItem, method: 'card' | 'primax') => Promise<CheckoutSessionDto>;
+  onCheckStatus: (purchaseId: string) => Promise<CheckoutSessionDto>;
+  onPaid: () => void;
   onAfterWatch?: (id: string) => void;
   onAfterDownloadScript?: (id: string) => void;
 }
@@ -18,43 +21,68 @@ interface CheckoutModalProps {
 export function CheckoutModal({
   item,
   onClose,
-  onComplete,
+  onCreateSession,
+  onCheckStatus,
+  onPaid,
   onAfterWatch,
   onAfterDownloadScript,
 }: CheckoutModalProps) {
   const [method, setMethod] = useState<'card' | 'primax'>('card');
   const [processing, setProcessing] = useState(false);
   const [paid, setPaid] = useState(false);
-  const [receiptId] = useState(() => `KNT-${Math.floor(100000 + Math.random() * 900000)}`);
+  const [session, setSession] = useState<CheckoutSessionDto | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   if (!item) return null;
 
   const isScript = item.type === 'script-non-exclusive' || item.type === 'script-exclusive';
 
-  const handlePay = () => {
+  const handlePay = async () => {
+    setError(null);
     setProcessing(true);
-    setTimeout(() => {
+    try {
+      const created = await onCreateSession(item, method);
+      setSession(created);
+      if (created.status === 'paid') {
+        setPaid(true);
+        onPaid();
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to create checkout session.');
+    } finally {
       setProcessing(false);
-      setPaid(true);
-      onComplete(item, method);
-    }, 650);
+    }
+  };
+
+  const handleCheckStatus = async () => {
+    if (!session) return;
+    setError(null);
+    setProcessing(true);
+    try {
+      const updated = await onCheckStatus(session.purchase_id);
+      setSession(updated);
+      if (updated.status === 'paid') {
+        setPaid(true);
+        onPaid();
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to check payment status.');
+    } finally {
+      setProcessing(false);
+    }
   };
 
   const resetAndClose = () => {
     setPaid(false);
     setProcessing(false);
+    setSession(null);
+    setError(null);
     onClose();
   };
 
-  const lines: Array<[string, number]> = [
-    ['Creator Net Earnings', item.creatorNet],
-    ...(item.writerSplit ? [[`Scriptwriter Split (${item.writerName})`, item.writerSplit] as [string, number]] : []),
-    ['Primax Platform Fee (15%)', item.platformFee],
-  ];
-
   return (
     <Dialog open onOpenChange={(open) => !open && resetAndClose()}>
-      <DialogContent title={paid ? 'Order Confirmed' : 'Instant Unlock Checkout'}>
+      <DialogContent title={paid ? 'Payment Confirmed' : session ? 'Checkout Status' : 'Checkout'}>
         <div className="overflow-y-auto px-6 pb-6">
           {!paid ? (
             <div className="space-y-6">
@@ -69,31 +97,42 @@ export function CheckoutModal({
               </div>
 
               <dl className="space-y-2 border-y py-4 text-sm">
-                {lines.map(([label, amount]) => (
-                  <div key={label} className="flex justify-between text-muted-foreground">
-                    <dt>{label}</dt>
-                    <dd>{money(amount)}</dd>
-                  </div>
-                ))}
                 <div className="flex items-baseline justify-between pt-2 text-base font-semibold">
                   <dt>Total Due</dt>
                   <dd className="text-2xl font-bold">{money(item.price)}</dd>
                 </div>
               </dl>
 
-              {item.price > 0 && <PaymentMethod value={method} onChange={setMethod} />}
+              {!session && item.price > 0 && <PaymentMethod value={method} onChange={setMethod} />}
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
-              <Button size="lg" className="w-full" disabled={processing} onClick={handlePay}>
-                {processing && <Loader2 className="animate-spin" />}
-                {processing
-                  ? 'Confirming Instant License…'
-                  : item.price === 0
-                    ? 'Confirm $0 Co-Rev Agreement'
-                    : `Pay ${money(item.price)} & Unlock`}
-              </Button>
-              <p className="-mt-3 text-center text-xs text-muted-foreground">
-                256-bit encrypted · Instant digital certificate included
-              </p>
+              {!session ? (
+                <Button size="lg" className="w-full" disabled={processing} onClick={handlePay}>
+                  {processing && <Loader2 className="animate-spin" />}
+                  {processing ? 'Creating checkout…' : `Create Checkout · ${money(item.price)}`}
+                </Button>
+              ) : (
+                <div className="space-y-3 rounded-lg border p-4">
+                  <p className="font-semibold">Order status: {session.status}</p>
+                  {session.payment_url ? (
+                    <a className="block text-sm text-primary underline" href={session.payment_url} target="_blank" rel="noreferrer">
+                      Continue to secure payment
+                    </a>
+                  ) : session.status === 'pending' ? (
+                    <p className="text-sm text-muted-foreground">
+                      The order is recorded, but no payment provider checkout is configured. It will remain pending until a verified payment webhook settles it.
+                    </p>
+                  ) : null}
+                  {session.status === 'pending' && (
+                    <Button variant="secondary" className="w-full" disabled={processing} onClick={handleCheckStatus}>
+                      {processing && <Loader2 className="animate-spin" />} Check Payment Status
+                    </Button>
+                  )}
+                  {session.status !== 'pending' && session.status !== 'paid' && (
+                    <p role="alert" className="text-sm text-destructive">This order is {session.status}.</p>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
             <div className="pt-2 text-center">
@@ -103,9 +142,7 @@ export function CheckoutModal({
                 <strong className="text-foreground">{item.title}</strong> is now permanently added to your Primax Library.
                 {method === 'primax' && ' Settled via $PRIMAX.'}
               </p>
-              <p className="mt-3 text-xs text-muted-foreground">
-                RECEIPT ID: {receiptId} · PAID {money(item.price)}
-              </p>
+              {session && <p className="mt-3 text-xs text-muted-foreground">ORDER ID: {session.purchase_id}</p>}
               <div className="mt-6 flex gap-3">
                 <Button variant="secondary" className="flex-1" onClick={resetAndClose}>
                   Done
@@ -124,7 +161,7 @@ export function CheckoutModal({
                   <Button
                     className="flex-1"
                     onClick={() => {
-                      onAfterWatch?.(item.bundleFilmIds?.[0] ?? item.id);
+                      onAfterWatch?.(item.id);
                       resetAndClose();
                     }}
                   >

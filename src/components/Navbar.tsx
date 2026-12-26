@@ -170,7 +170,7 @@ export function Navbar({
                     <DropdownMenuItem onSelect={() => go('dashboard')}>
                       <LayoutDashboard /> Creator Launchpad
                     </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => onNavigate('creator-profile', { creatorId: 'elena-rostova' })}>
+                    <DropdownMenuItem onSelect={() => onNavigate('creator-profile', { creatorId: user.id })}>
                       <User /> Studio Profile
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => go('library')}>

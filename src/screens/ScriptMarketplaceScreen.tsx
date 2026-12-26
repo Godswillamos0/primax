@@ -10,31 +10,17 @@ import { Chip } from '@/components/ui/chip';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { NativeSelect } from '@/components/ui/input';
 import { Slider } from '@/components/ui/slider';
-import type { SeasonTheme } from '@/config/season';
 import type { ScriptItem } from '@/types';
 
 interface ScriptMarketplaceScreenProps {
-  seasonTheme: SeasonTheme;
   scripts: ScriptItem[];
   onSelectScript: (scriptId: string) => void;
 }
 
-const GENRES: ScriptItem['genre'][] = [
-  'Sci-Fi',
-  'Cyberpunk',
-  'Thriller',
-  'Drama',
-  'Afrofuturism',
-  'Horror',
-];
-const FORMATS: ScriptItem['format'][] = ['Feature', 'Short Film', 'Pilot Episode', 'Ad/Spec'];
-
 export function ScriptMarketplaceScreen({
-  seasonTheme,
   scripts,
   onSelectScript,
 }: ScriptMarketplaceScreenProps) {
-  const isChristmas = seasonTheme === 'christmas';
   const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
   const [selectedFormats, setSelectedFormats] = useState<string[]>([]);
   const [maxPages, setMaxPages] = useState(120);
@@ -43,8 +29,9 @@ export function ScriptMarketplaceScreen({
   );
   const [maxPrice, setMaxPrice] = useState(500);
   const [onlyProductionReady, setOnlyProductionReady] = useState(false);
-  const [onlyHoliday, setOnlyHoliday] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const genres = Array.from(new Set(scripts.map((script) => script.genre)));
+  const formats = Array.from(new Set(scripts.map((script) => script.format)));
 
   const toggleItem = (list: string[], value: string, setter: (v: string[]) => void) => {
     setter(list.includes(value) ? list.filter((i) => i !== value) : [...list, value]);
@@ -57,12 +44,10 @@ export function ScriptMarketplaceScreen({
     setLicenseType('all');
     setMaxPrice(500);
     setOnlyProductionReady(false);
-    setOnlyHoliday(false);
   };
 
   const filtered = useMemo(() => {
     return scripts.filter((s) => {
-      if (onlyHoliday && !s.holiday) return false;
       if (selectedGenres.length && !selectedGenres.includes(s.genre)) return false;
       if (selectedFormats.length && !selectedFormats.includes(s.format)) return false;
       if (s.pageCount > maxPages) return false;
@@ -72,9 +57,10 @@ export function ScriptMarketplaceScreen({
       if (licenseType === 'exclusive' && s.exclusiveSold) return false;
       return true;
     });
-  }, [scripts, onlyHoliday, selectedGenres, selectedFormats, maxPages, maxPrice, onlyProductionReady, licenseType]);
+  }, [scripts, selectedGenres, selectedFormats, maxPages, maxPrice, onlyProductionReady, licenseType]);
 
   const activeCount =
+    selectedGenres.length +
     selectedFormats.length +
     Number(maxPages < 120) +
     Number(maxPrice < 500) +
@@ -86,7 +72,7 @@ export function ScriptMarketplaceScreen({
       <fieldset>
         <legend className="mb-3 text-sm font-semibold">Format</legend>
         <div className="space-y-3">
-          {FORMATS.map((fmt) => (
+          {formats.map((fmt) => (
             <label key={fmt} className="flex cursor-pointer items-center gap-3 text-sm">
               <Checkbox
                 checked={selectedFormats.includes(fmt)}
@@ -163,30 +149,12 @@ export function ScriptMarketplaceScreen({
         </p>
       </FadeUp>
 
-      {isChristmas && (
-        <FadeUp
-          delay={0.35}
-          className="mt-10 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-primary px-6 py-5 text-primary-foreground"
-        >
-          <p>
-            <span className="block text-sm font-semibold">Holiday Pitch Challenge</span>
-            <span className="block text-lg font-bold">Write a 3-minute Winter Short — Zero platform commission through Dec 31.</span>
-          </p>
-          <Button
-            className="bg-primary-foreground text-foreground hover:bg-primary-foreground/85"
-            onClick={() => setOnlyHoliday((v) => !v)}
-          >
-            {onlyHoliday ? 'Showing Holiday / Winter' : 'View Winter Scripts'}
-          </Button>
-        </FadeUp>
-      )}
-
       <div className="mt-12 flex items-center gap-3 border-b pb-5">
         <Button variant="outline" className="lg:hidden" onClick={() => setMobileFiltersOpen(true)}>
           <SlidersHorizontal /> Filters{activeCount > 0 && ` (${activeCount})`}
         </Button>
         <div className="no-scrollbar flex gap-2 overflow-x-auto sm:gap-3">
-          {GENRES.filter((g) => scripts.some((s) => s.genre === g)).map((g) => (
+          {genres.map((g) => (
             <Chip
               key={g}
               selected={selectedGenres.includes(g)}
