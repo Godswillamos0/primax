@@ -139,6 +139,31 @@ def test_film_draft_uses_r2_media_prefixes(client: TestClient):
     assert "/primax/images/films/" in data["upload_urls"]["thumbnail"]
 
 
+def test_film_can_publish_without_trailer(client: TestClient, monkeypatch):
+    response = client.post(
+        "/api/v1/films",
+        headers=DEMO_HEADERS,
+        json={
+            "title": "Optional Trailer Test",
+            "synopsis": "A test film without a trailer.",
+            "genre": "Drama",
+            "runtime_seconds": 60,
+            "price_cents": 0,
+        },
+    )
+    assert response.status_code == 201
+    film_id = response.json()["film"]["id"]
+
+    monkeypatch.setattr(
+        "app.routers.films.object_exists",
+        lambda key: not key.endswith("/trailer.mp4"),
+    )
+    published = client.post(f"/api/v1/films/{film_id}/publish", headers=DEMO_HEADERS)
+
+    assert published.status_code == 200
+    assert published.json()["status"] == "published"
+
+
 def test_checkout_idempotent_primax_webhook_and_atomic_splits(client: TestClient):
     films = client.get("/api/v1/films").json()
     glass = next(f for f in films if f["slug"] == "glass-horizon")

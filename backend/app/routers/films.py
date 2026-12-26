@@ -228,7 +228,6 @@ def publish_film(
         raise HTTPException(status_code=403, detail="Only the creator can publish this film")
     required_assets = [
         f"video/films/{film.id}/master.mp4",
-        f"video/films/{film.id}/trailer.mp4",
         film.thumbnail_r2_key,
     ]
     if film.poster_r2_key:

@@ -125,10 +125,12 @@ export function AuthScreen({ films, onAuthComplete, onCancel }: AuthScreenProps)
             <Field label="Email Address">
               <Input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-12" />
             </Field>
-            <Field label="Password">
+            <Field label="Password" hint="Use 10–128 characters.">
               <Input
                 type="password"
                 required
+                minLength={10}
+                maxLength={128}
                 autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

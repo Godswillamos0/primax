@@ -71,7 +71,8 @@ export function UploadWizardScreen({
       setError('Enter a runtime as MM:SS or HH:MM:SS.');
       return;
     }
-    const missingFile = UPLOAD_FIELDS.find(({ key }) => !files[key]);
+    const requiredUploadKeys: UploadKey[] = ['main_video', 'thumbnail', 'poster'];
+    const missingFile = UPLOAD_FIELDS.find(({ key }) => requiredUploadKeys.includes(key) && !files[key]);
     if (missingFile) {
       setError(`Select a ${missingFile.label.toLowerCase()} file before publishing.`);
       return;
@@ -90,15 +91,22 @@ export function UploadWizardScreen({
         pack_price_cents: packPrice ? Math.round(Number(packPrice) * 100) : null,
       });
 
-      await Promise.all(UPLOAD_FIELDS.map(async ({ key, label }) => {
+      await Promise.all(UPLOAD_FIELDS.filter(({ key }) => files[key]).map(async ({ key, label }) => {
         const uploadUrl = draft.upload_urls[key];
         const file = files[key];
         if (!uploadUrl || !file) throw new Error(`The API did not provide an upload URL for ${label}.`);
-        const response = await fetch(uploadUrl, {
-          method: 'PUT',
-          headers: { 'Content-Type': file.type || 'application/octet-stream' },
-          body: file,
-        });
+        let response: Response;
+        try {
+          response = await fetch(uploadUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': file.type || 'application/octet-stream' },
+            body: file,
+          });
+        } catch {
+          throw new Error(
+            `${label} upload could not reach R2. Check that the bucket CORS policy allows PUT from this site with the Content-Type header. The draft remains unpublished.`,
+          );
+        }
         if (!response.ok) throw new Error(`${label} upload failed (${response.status}).`);
       }));
 
@@ -158,7 +166,7 @@ export function UploadWizardScreen({
           <Card className="space-y-5">
             <h2 className="text-xl font-semibold">Media assets</h2>
             <p className="text-sm text-muted-foreground">
-              All four media files are uploaded to the storage URLs returned by the API before the film is published.
+              A film master, thumbnail, and poster are required. Adding a trailer is optional.
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
               {UPLOAD_FIELDS.map(({ key, label, accept }) => (
@@ -166,7 +174,7 @@ export function UploadWizardScreen({
                   <Input
                     type="file"
                     accept={accept}
-                    required
+                    required={key !== 'trailer'}
                     onChange={(event) => setFiles((current) => ({
                       ...current,
                       [key]: event.target.files?.[0] || null,

@@ -21,6 +21,11 @@ export class ApiError extends Error {
   }
 }
 
+interface ApiValidationIssue {
+  loc?: Array<string | number>;
+  msg?: string;
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   const token = localStorage.getItem(TOKEN_KEY);
@@ -32,8 +37,17 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const body = await response.text();
     let message = body || response.statusText;
     if (body && response.headers.get('content-type')?.includes('application/json')) {
-      const payload = JSON.parse(body) as { detail?: string };
-      message = payload.detail || message;
+      const payload = JSON.parse(body) as { detail?: string | ApiValidationIssue[] };
+      if (typeof payload.detail === 'string') {
+        message = payload.detail;
+      } else if (Array.isArray(payload.detail)) {
+        message = payload.detail
+          .map((issue) => {
+            const field = issue.loc?.slice(1).join('.');
+            return field ? `${field}: ${issue.msg || 'Invalid value'}` : issue.msg || 'Invalid request';
+          })
+          .join('; ');
+      }
     }
     throw new ApiError(message, response.status);
   }
