@@ -1,92 +1,83 @@
 import { useState } from 'react';
-import { Check, Copy } from 'lucide-react';
-import { SuccessMark } from '@/components/CheckoutModal';
-import { canPayWith, PaymentMethod } from '@/components/PaymentMethod';
-import { SolanaPayment, type PaymentResult } from '@/components/SolanaPayment';
+import { Check, Copy, Loader2 } from 'lucide-react';
+import { PaymentMethod } from '@/components/PaymentMethod';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/input';
-import { money, useCurrency } from '@/lib/currency';
+import { money } from '@/lib/utils';
 import type { Film, GiftOrder } from '@/types';
 
 interface GiftModalProps {
   film: Film | null;
   onClose: () => void;
-  onCompleteGift: (order: GiftOrder) => void;
+  onCreateGift: (input: {
+    film_id: string;
+    recipient_email: string;
+    note: string;
+    delivery_at: string | null;
+    provider: 'paystack' | 'primax';
+  }) => Promise<GiftOrder>;
 }
 
-export function GiftModal({ film, onClose, onCompleteGift }: GiftModalProps) {
-  const [recipientEmail, setRecipientEmail] = useState('alex@studio.film');
-  const [note, setNote] = useState('Thought you would love this one — Merry Christmas!');
-  const [deliveryDate, setDeliveryDate] = useState('2026-12-25T09:00');
-  const { currency, solPrice } = useCurrency();
-  const [scanning, setScanning] = useState(false);
+export function GiftModal({ film, onClose, onCreateGift }: GiftModalProps) {
+  const [recipientEmail, setRecipientEmail] = useState('');
+  const [note, setNote] = useState('');
+  const [deliveryDate, setDeliveryDate] = useState('');
+  const [method, setMethod] = useState<'card' | 'primax'>('card');
+  const [processing, setProcessing] = useState(false);
   const [completedOrder, setCompletedOrder] = useState<GiftOrder | null>(null);
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   if (!film) return null;
 
-  const giftPrice = film.price === 0 ? film.packPrice : film.price;
+  const giftPrice = film.price;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!recipientEmail.trim()) return;
-    setScanning(true);
-  };
-
-  const issueTicket = ({ currency: method }: PaymentResult) => {
-    const code = `KNT-GIFT-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.floor(
-      1000 + Math.random() * 9000
-    )}`;
-    const formattedDate = new Date(deliveryDate).toLocaleString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    });
-    const order: GiftOrder = {
-      id: `GF-${Math.floor(1000 + Math.random() * 9000)}`,
-      filmId: film.id,
-      filmTitle: film.title,
-      recipientEmail: recipientEmail.trim(),
+    setError(null);
+    setProcessing(true);
+    void onCreateGift({
+      film_id: film.id,
+      recipient_email: recipientEmail.trim(),
       note: note.trim(),
-      deliveryDate: formattedDate,
-      amount: giftPrice,
-      redeemCode: code,
-      method,
-      createdAt: 'Just now',
-    };
-    setScanning(false);
-    setCompletedOrder(order);
-    onCompleteGift(order);
+      delivery_at: deliveryDate ? new Date(deliveryDate).toISOString() : null,
+      provider: method === 'primax' ? 'primax' : 'paystack',
+    }).then((order) => {
+      setProcessing(false);
+      setCompletedOrder(order);
+    }).catch((reason: unknown) => {
+      setProcessing(false);
+      setError(reason instanceof Error ? reason.message : 'Unable to create gift order.');
+    });
   };
 
   const handleCopy = () => {
-    if (!completedOrder) return;
-    navigator.clipboard?.writeText(completedOrder.redeemCode).catch(() => {});
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+    if (!completedOrder?.redeemCode) return;
+    if (!navigator.clipboard) {
+      setError('Clipboard access is unavailable in this browser.');
+      return;
+    }
+    void navigator.clipboard.writeText(completedOrder.redeemCode).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    }).catch((reason: unknown) => {
+      setError(reason instanceof Error ? reason.message : 'Could not copy the gift code.');
+    });
   };
 
   const resetAndClose = () => {
     setCompletedOrder(null);
-    setScanning(false);
+    setProcessing(false);
     setCopied(false);
     onClose();
   };
 
   return (
     <Dialog open onOpenChange={(open) => !open && resetAndClose()}>
-      <DialogContent title={completedOrder ? 'Digital Ticket Issued' : 'Gift This Film'} description={`${film.title} · ${film.price === 0 ? 'Gift Production Pack' : 'Full 4K Stream Unlock'} · ${film.runtime}`}>
+      <DialogContent title={completedOrder ? 'Gift Order' : 'Gift This Film'} description={`${film.title} · ${money(giftPrice)} · ${film.runtime}`}>
         <div className="overflow-y-auto px-6 pb-6">
-          {scanning ? (
-            <SolanaPayment
-              usd={giftPrice}
-              message={`Gift: ${film.title}`}
-              onPaid={issueTicket}
-              onBack={() => setScanning(false)}
-            />
-          ) : !completedOrder ? (
+          {!completedOrder ? (
             <form onSubmit={handleSubmit} className="space-y-5">
               <img
                 src={film.thumbnail}
@@ -106,31 +97,42 @@ export function GiftModal({ film, onClose, onCompleteGift }: GiftModalProps) {
               <Field label="1-Line Personal Note">
                 <Input maxLength={100} value={note} onChange={(e) => setNote(e.target.value)} />
               </Field>
-              <Field label="Delivery Date & Time" hint="Default scheduled for Dec 25 at 9:00 AM">
+              <Field label="Delivery Date & Time" hint="Optional. Leave empty for immediate delivery after payment.">
                 <Input type="datetime-local" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} />
               </Field>
-              <PaymentMethod usd={giftPrice} />
-              <Button type="submit" size="lg" className="w-full" disabled={!canPayWith(currency, solPrice)}>
-                Pay {money(giftPrice)} & Send Gift
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+              <PaymentMethod usd={giftPrice} value={method} onChange={setMethod} />
+              <Button type="submit" size="lg" className="w-full" disabled={processing}>
+                {processing && <Loader2 className="animate-spin" />}
+                {processing ? 'Creating gift order…' : `Create Gift Order · ${money(giftPrice)}`}
               </Button>
             </form>
           ) : (
             <div className="pt-2 text-center">
-              <SuccessMark />
-              <p className="mt-5 text-xl font-bold tracking-tight">Scheduled for {completedOrder.deliveryDate}</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Digital screening ticket prepared for {completedOrder.recipientEmail}
+              <p className="mt-5 text-xl font-bold tracking-tight">
+                {completedOrder.status === 'paid' ? 'Payment confirmed' : 'Payment pending'}
               </p>
-              <div className="mt-6 flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-left">
-                <span>
-                  <span className="block text-xs text-muted-foreground">One-Click Redeem Code</span>
-                  <span className="font-semibold">{completedOrder.redeemCode}</span>
-                </span>
-                <Button variant="secondary" size="sm" onClick={handleCopy}>
-                  {copied ? <Check /> : <Copy />}
-                  {copied ? 'Copied' : 'Copy'}
-                </Button>
-              </div>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Gift order {completedOrder.id} for {completedOrder.recipientEmail} is {completedOrder.status}.
+              </p>
+              {completedOrder.redeemCode && (
+                <div className="mt-6 flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-left">
+                  <span>
+                    <span className="block text-xs text-muted-foreground">Redeem Code</span>
+                    <span className="font-semibold">{completedOrder.redeemCode}</span>
+                  </span>
+                  <Button variant="secondary" size="sm" onClick={handleCopy}>
+                    {copied ? <Check /> : <Copy />}
+                    {copied ? 'Copied' : 'Copy'}
+                  </Button>
+                </div>
+              )}
+              {completedOrder.status === 'pending' && (
+                <p className="mt-4 text-sm text-muted-foreground">
+                  Payment checkout is not configured yet. This order will not unlock the film until a payment webhook confirms it.
+                </p>
+              )}
+              {error && <p role="alert" className="mt-4 text-sm text-destructive">{error}</p>}
               <Button className="mt-4 w-full" onClick={resetAndClose}>
                 Done
               </Button>

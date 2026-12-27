@@ -2,15 +2,24 @@ import re
 from typing import List, Optional
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
-from app.core.security import get_current_user, get_optional_user
+from app.core.security import get_current_user
 from app.models.models import Script, ScriptLicense, User
-from app.schemas.schemas import ScriptCreate, ScriptDownloadOut, ScriptOut
-from app.services.storage_r2 import create_presigned_download_url
-from app.services.watermark import render_watermarked_preview_bytes
+from app.schemas.schemas import (
+    ScriptCreate,
+    ScriptDownloadOut,
+    ScriptOut,
+    ScriptPreviewOut,
+    ScriptUploadUrlsOut,
+)
+from app.services.storage_r2 import (
+    create_presigned_download_url,
+    create_presigned_upload_url,
+    object_exists,
+)
 
 router = APIRouter(prefix="/scripts", tags=["Scripts"])
 
@@ -58,28 +67,18 @@ def get_script_by_slug(slug: str, db: Session = Depends(get_db)):
     return script
 
 
-@router.get("/{script_id}/preview")
-def stream_watermarked_preview(
+@router.get("/{script_id}/preview", response_model=ScriptPreviewOut)
+def get_watermarked_preview(
     script_id: uuid.UUID,
-    request: Request,
     db: Session = Depends(get_db),
-    current_user: Optional[User] = Depends(get_optional_user),
 ):
     script = db.get(Script, script_id)
     if not script or script.status != "published":
         raise HTTPException(status_code=404, detail="Script not found")
-
-    viewer_username = current_user.username if current_user else "guest"
-    viewer_ip = request.client.host if request.client else "127.0.0.1"
-    content = render_watermarked_preview_bytes(script, viewer_username=viewer_username, viewer_ip=viewer_ip)
-
-    return Response(
-        content=content,
-        media_type="text/plain; charset=utf-8",
-        headers={
-            "Content-Disposition": f'inline; filename="{script.slug}-preview.txt"',
-            "X-Primax-Watermark": f"@{viewer_username}:{viewer_ip}",
-        },
+    return ScriptPreviewOut(
+        script_id=script.id,
+        preview_url=create_presigned_download_url(script.preview_r2_key, expires_in=300),
+        expires_in_seconds=300,
     )
 
 
@@ -113,7 +112,7 @@ def get_full_script_download(
     )
 
 
-@router.post("", response_model=ScriptOut, status_code=201)
+@router.post("", response_model=ScriptUploadUrlsOut, status_code=201)
 def create_script(
     payload: ScriptCreate,
     db: Session = Depends(get_db),
@@ -137,9 +136,36 @@ def create_script(
         exclusive_price_cents=payload.exclusive_price_cents,
         allow_rev_share=payload.allow_rev_share,
         default_rev_share_pct=payload.default_rev_share_pct,
-        status="published",
+        status="draft",
     )
+    upload_urls = {
+        "preview": create_presigned_upload_url(script.preview_r2_key),
+        "full_pdf": create_presigned_upload_url(script.full_pdf_r2_key),
+    }
     db.add(script)
+    db.commit()
+    db.refresh(script)
+    return ScriptUploadUrlsOut(
+        script=script,
+        upload_urls=upload_urls,
+    )
+
+
+@router.post("/{script_id}/publish", response_model=ScriptOut)
+def publish_script(
+    script_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    script = db.get(Script, script_id)
+    if not script:
+        raise HTTPException(status_code=404, detail="Script not found")
+    if script.writer_id != current_user.id and current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Only the writer can publish this script")
+    if not all(object_exists(key) for key in (script.preview_r2_key, script.full_pdf_r2_key)):
+        raise HTTPException(status_code=400, detail="Upload the preview and full script PDFs before publishing")
+
+    script.status = "published"
     db.commit()
     db.refresh(script)
     return script

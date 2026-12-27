@@ -2,8 +2,16 @@ import { CURRENCIES, DEMO_PAYMENTS, TOKENS, type Currency } from '@/config/payme
 import { formatToken, setCurrency, toTokenAmount, useCurrency } from '@/lib/currency';
 import { cn } from '@/lib/utils';
 
-/** Pick the token to pay with. Shows what this purchase costs in each one. */
-export function PaymentMethod({ usd }: { usd: number }) {
+type BackendPaymentProvider = 'card' | 'primax';
+
+interface PaymentMethodProps {
+  usd: number;
+  value?: BackendPaymentProvider;
+  onChange?: (provider: BackendPaymentProvider) => void;
+}
+
+/** Selects a backend checkout provider, or a display currency when used without a provider value. */
+export function PaymentMethod({ usd, value, onChange }: PaymentMethodProps) {
   const { currency, solPrice, solPriceFailed } = useCurrency();
 
   const note = (id: Currency) => {
@@ -12,6 +20,38 @@ export function PaymentMethod({ usd }: { usd: number }) {
     if (amount !== null) return formatToken(amount, id);
     return solPriceFailed ? 'Rate unavailable' : 'Getting rate…';
   };
+
+  if (value !== undefined && onChange) {
+    const providers: Array<{ id: BackendPaymentProvider; label: string }> = [
+      { id: 'card', label: 'Card (Paystack)' },
+      { id: 'primax', label: '$PRIMAX' },
+    ];
+    return (
+      <div className="space-y-3">
+        <div role="radiogroup" aria-label="Payment provider" className="grid grid-cols-2 gap-2">
+          {providers.map((provider) => (
+            <button
+              key={provider.id}
+              type="button"
+              role="radio"
+              aria-checked={value === provider.id}
+              onClick={() => onChange(provider.id)}
+              className={cn(
+                'rounded-lg border p-3 text-left transition-colors',
+                value === provider.id ? 'border-primary' : 'hover:border-foreground/40'
+              )}
+            >
+              <span className="block text-sm font-semibold">{provider.label}</span>
+            </button>
+          ))}
+        </div>
+        <PriceInTokens usd={usd} />
+        <p className="text-xs text-muted-foreground">
+          Token amounts are estimates. Orders are completed only after the backend confirms payment.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div role="radiogroup" aria-label="Pay with" className="grid grid-cols-3 gap-2">

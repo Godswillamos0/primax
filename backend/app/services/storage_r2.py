@@ -1,21 +1,55 @@
-import hashlib
-import hmac
-import time
+from botocore.config import Config
+from botocore.exceptions import ClientError
+import boto3
 
 from app.core.config import settings
 
 
+class R2NotConfiguredError(RuntimeError):
+    pass
+
+
+def _client():
+    if not settings.R2_ACCESS_KEY_ID or not settings.R2_SECRET_ACCESS_KEY:
+        raise R2NotConfiguredError("R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY must be configured")
+
+    endpoint_url = settings.R2_ENDPOINT_URL or (
+        f"https://{settings.R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+    )
+    return boto3.client(
+        "s3",
+        endpoint_url=endpoint_url,
+        aws_access_key_id=settings.R2_ACCESS_KEY_ID,
+        aws_secret_access_key=settings.R2_SECRET_ACCESS_KEY,
+        region_name="auto",
+        config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+    )
+
+
 def create_presigned_upload_url(object_key: str, expires_in: int = 900) -> str:
-    """Generate a deterministic HMAC-signed Cloudflare R2 upload URL."""
-    expires_at = int(time.time()) + expires_in
-    msg = f"PUT:{settings.R2_BUCKET}:{object_key}:{expires_at}".encode()
-    sig = hmac.new(settings.R2_SIGNING_SECRET.encode(), msg, hashlib.sha256).hexdigest()
-    return f"{settings.R2_PUBLIC_BASE_URL}/upload/{object_key}?expires={expires_at}&sig={sig}"
+    """Create an S3-compatible presigned PUT URL for a Cloudflare R2 object."""
+    return _client().generate_presigned_url(
+        "put_object",
+        Params={"Bucket": settings.R2_BUCKET, "Key": object_key},
+        ExpiresIn=expires_in,
+    )
 
 
 def create_presigned_download_url(object_key: str, expires_in: int = 300) -> str:
-    """Generate a 5-minute presigned Cloudflare R2 download URL for locked PDFs/packs."""
-    expires_at = int(time.time()) + expires_in
-    msg = f"GET:{settings.R2_BUCKET}:{object_key}:{expires_at}".encode()
-    sig = hmac.new(settings.R2_SIGNING_SECRET.encode(), msg, hashlib.sha256).hexdigest()
-    return f"{settings.R2_PUBLIC_BASE_URL}/download/{object_key}?expires={expires_at}&sig={sig}"
+    """Create a short-lived S3-compatible presigned GET URL for a private R2 object."""
+    return _client().generate_presigned_url(
+        "get_object",
+        Params={"Bucket": settings.R2_BUCKET, "Key": object_key},
+        ExpiresIn=expires_in,
+    )
+
+
+def object_exists(object_key: str) -> bool:
+    try:
+        _client().head_object(Bucket=settings.R2_BUCKET, Key=object_key)
+    except ClientError as error:
+        code = error.response.get("Error", {}).get("Code")
+        if code in {"404", "NoSuchKey", "NotFound"}:
+            return False
+        raise
+    return True

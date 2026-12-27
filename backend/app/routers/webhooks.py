@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models.models import Purchase
+from app.models.models import GiftOrder, Purchase, UserNotification
 from app.schemas.schemas import WebhookAckOut
 from app.services.payments import (
     settle_purchase_atomic,
@@ -14,6 +14,20 @@ from app.services.payments import (
 )
 
 router = APIRouter(prefix="/webhooks", tags=["Webhooks"])
+
+
+def _settle_gift_if_present(db: Session, purchase: Purchase) -> None:
+    gift = db.query(GiftOrder).filter(GiftOrder.purchase_id == purchase.id).first()
+    if gift and gift.status == "pending":
+        gift.status = "paid"
+        db.add(
+            UserNotification(
+                user_id=gift.sender_id,
+                title="Gift payment confirmed",
+                body=f"Your gift of {gift.film.title} is ready for {gift.recipient_email}.",
+                kind="sale",
+            )
+        )
 
 
 def _extract_ref(payload: dict) -> Optional[str]:
@@ -42,6 +56,7 @@ async def paystack_webhook(
         raise HTTPException(status_code=404, detail="Purchase not found")
 
     newly_settled = settle_purchase_atomic(db, purchase)
+    _settle_gift_if_present(db, purchase)
     db.commit()
 
     return WebhookAckOut(
@@ -72,6 +87,7 @@ async def primax_token_webhook(
         raise HTTPException(status_code=404, detail="Purchase not found")
 
     newly_settled = settle_purchase_atomic(db, purchase)
+    _settle_gift_if_present(db, purchase)
     db.commit()
 
     return WebhookAckOut(

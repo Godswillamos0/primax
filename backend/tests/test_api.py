@@ -12,10 +12,34 @@ from fastapi.testclient import TestClient
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_DIR))
 os.environ["DATABASE_URL"] = "sqlite:///./test_primax.db"
+os.environ["ENABLE_DEMO_AUTH"] = "true"
+os.environ["R2_ACCOUNT_ID"] = "test-account"
+os.environ["R2_ACCESS_KEY_ID"] = "test-access-key"
+os.environ["R2_SECRET_ACCESS_KEY"] = "test-secret-key"
+os.environ["R2_BUCKET"] = "primax"
 
 from app.core.config import settings  # noqa: E402
-from app.core.database import engine  # noqa: E402
+from app.core.database import _normalize_database_url, engine  # noqa: E402
 from app.main import app  # noqa: E402
+
+DEMO_HEADERS = {"X-Demo-User": "maya.chen"}
+
+
+def test_neon_database_url_uses_psycopg_driver():
+    from sqlalchemy import create_engine
+
+    url = (
+        "postgresql://user:password@ep-example-pooler.neon.tech/neondb"
+        "?sslmode=require&channel_binding=require"
+    )
+    normalized_url = _normalize_database_url(url)
+    assert normalized_url == url.replace("postgresql://", "postgresql+psycopg://", 1)
+
+    neon_engine = create_engine(normalized_url)
+    try:
+        assert neon_engine.dialect.driver == "psycopg"
+    finally:
+        neon_engine.dispose()
 
 
 @pytest.fixture(scope="module")
@@ -38,7 +62,20 @@ def test_health(client: TestClient):
     assert body["token"] == "$PRIMAX"
 
 
-def test_films_list_and_playback_gate(client: TestClient):
+def test_protected_routes_require_authentication(client: TestClient):
+    assert client.get("/api/v1/auth/me").status_code == 401
+    assert client.get("/api/v1/library").status_code == 401
+
+
+def test_films_list_and_playback_gate(client: TestClient, monkeypatch):
+    monkeypatch.setattr("app.routers.films.is_stream_configured", lambda: True)
+    monkeypatch.setattr(
+        "app.routers.films.create_signed_playback_token",
+        lambda video_id, expires_in_seconds: (
+            f"https://stream.test/{video_id}/manifest/video.m3u8?token=test",
+            "test",
+        ),
+    )
     res = client.get("/api/v1/films")
     assert res.status_code == 200
     films = res.json()
@@ -58,6 +95,53 @@ def test_films_list_and_playback_gate(client: TestClient):
     assert r_paid.status_code == 402
 
 
+def test_film_image_urls_are_signed_for_r2(client: TestClient, monkeypatch):
+    monkeypatch.setattr(
+        "app.schemas.schemas.create_presigned_download_url",
+        lambda key, expires_in: f"https://r2.test/{key}?expires={expires_in}",
+    )
+
+    films = client.get("/api/v1/films").json()
+    film = next(row for row in films if row["slug"] == "glass-horizon")
+
+    assert film["poster_url"] == (
+        f"https://r2.test/{film['poster_r2_key']}?expires=3600"
+    )
+    assert film["thumbnail_url"] == (
+        f"https://r2.test/{film['thumbnail_r2_key']}?expires=3600"
+    )
+
+
+def test_playback_does_not_fall_back_to_demo_video(client: TestClient, monkeypatch):
+    monkeypatch.setattr("app.routers.films.is_stream_configured", lambda: False)
+    monkeypatch.setattr("app.routers.films.object_exists", lambda _key: False)
+
+    films = client.get("/api/v1/films").json()
+    free_film = next(f for f in films if f["slug"] == "below-the-thermocline")
+    response = client.get(f"/api/v1/films/{free_film['id']}/playback")
+
+    assert response.status_code == 503
+    assert "R2 video asset is unavailable" in response.json()["detail"]
+
+
+def test_playback_finds_r2_video_by_film_id(client: TestClient, monkeypatch):
+    monkeypatch.setattr("app.routers.films.is_stream_configured", lambda: False)
+    films = client.get("/api/v1/films").json()
+    free_film = next(f for f in films if f["slug"] == "below-the-thermocline")
+    r2_key = f"video/films/{free_film['id']}/master.mp4"
+    monkeypatch.setattr("app.routers.films.object_exists", lambda key: key == r2_key)
+    monkeypatch.setattr(
+        "app.routers.films.create_presigned_download_url",
+        lambda key, expires_in: f"https://r2.test/{key}",
+    )
+
+    response = client.get(f"/api/v1/films/{free_film['id']}/playback")
+
+    assert response.status_code == 200
+    assert response.json()["stream_type"] == "mp4"
+    assert response.json()["hls_url"] == f"https://r2.test/{r2_key}"
+
+
 def test_script_watermarked_preview_and_download_gate(client: TestClient):
     scripts = client.get("/api/v1/scripts").json()
     assert len(scripts) >= 2
@@ -65,12 +149,171 @@ def test_script_watermarked_preview_and_download_gate(client: TestClient):
 
     prev = client.get(f"/api/v1/scripts/{halo['id']}/preview")
     assert prev.status_code == 200
-    assert "PRIMAX PREVIEW" in prev.text
-    assert "@maya.chen" in prev.text
+    preview = prev.json()
+    assert preview["script_id"] == halo["id"]
+    assert preview["expires_in_seconds"] == 300
+    assert "scripts/halo-nine/preview.pdf" in preview["preview_url"]
 
     # Unlicensed download must be 403
     dl = client.get(f"/api/v1/scripts/{halo['id']}/download")
     assert dl.status_code == 403
+
+
+def test_r2_presigned_urls_use_bucket_and_object_key():
+    from urllib.parse import urlparse
+
+    from app.services.storage_r2 import create_presigned_download_url, create_presigned_upload_url
+
+    upload_url = create_presigned_upload_url("video/films/test/master.mp4")
+    download_url = create_presigned_download_url("scripts/test/full.pdf")
+
+    assert "/primax/video/films/test/master.mp4" in urlparse(upload_url).path
+    assert "X-Amz-Signature=" in upload_url
+    assert "/primax/scripts/test/full.pdf" in urlparse(download_url).path
+    assert "X-Amz-Signature=" in download_url
+
+
+def test_stream_tus_upload_endpoint_returns_cloudflare_location(monkeypatch):
+    import httpx
+
+    from app.core.config import settings
+    from app.services.streaming import create_tus_upload_endpoint
+
+    monkeypatch.setattr(settings, "STREAM_API_TOKEN", "test-stream-token")
+    monkeypatch.setattr(settings, "STREAM_ACCOUNT_ID", "test-stream-account")
+    response = httpx.Response(
+        201,
+        headers={
+            "Location": "https://upload.videodelivery.net/test-upload",
+            "stream-media-id": "test-stream-video-id",
+        },
+        request=httpx.Request("POST", "https://api.cloudflare.com/"),
+    )
+    captured = {}
+
+    def mock_post(url, headers, timeout):
+        captured.update(url=url, headers=headers, timeout=timeout)
+        return response
+
+    monkeypatch.setattr("app.services.streaming.httpx.post", mock_post)
+    upload_url, video_id = create_tus_upload_endpoint(
+        upload_length=1024,
+        name="Test film",
+        max_duration_seconds=120,
+        creator_id="creator-123",
+    )
+
+    assert upload_url == "https://upload.videodelivery.net/test-upload"
+    assert video_id == "test-stream-video-id"
+    assert captured["url"] == "https://api.cloudflare.com/client/v4/accounts/test-stream-account/stream?direct_user=true"
+    assert captured["headers"]["Upload-Length"] == "1024"
+    assert "requiresignedurls" in captured["headers"]["Upload-Metadata"]
+
+
+def test_film_draft_uses_r2_media_prefixes(client: TestClient):
+    response = client.post(
+        "/api/v1/films",
+        headers=DEMO_HEADERS,
+        json={
+            "title": "R2 Media Prefix Test",
+            "synopsis": "A test film upload.",
+            "genre": "Drama",
+            "runtime_seconds": 60,
+            "price_cents": 0,
+        },
+    )
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["film"]["thumbnail_r2_key"].startswith("images/films/")
+    assert data["film"]["stream_video_id"].startswith("r2:video/films/")
+    assert "/primax/video/films/" in data["upload_urls"]["main_video"]
+    assert "/primax/video/films/" in data["upload_urls"]["trailer"]
+    assert "/primax/images/films/" in data["upload_urls"]["thumbnail"]
+    assert "/primax/images/films/" in data["upload_urls"]["poster"]
+
+
+def test_r2_direct_mp4_publish_and_playback(client: TestClient, monkeypatch):
+    draft = client.post(
+        "/api/v1/films",
+        headers=DEMO_HEADERS,
+        json={
+            "title": "R2 Direct MP4 Film",
+            "synopsis": "Streamed directly from R2 at $0 egress.",
+            "genre": "Sci-Fi",
+            "runtime_seconds": 90,
+            "price_cents": 0,
+        },
+    )
+    assert draft.status_code == 201
+    film_id = draft.json()["film"]["id"]
+
+    monkeypatch.setattr("app.routers.films.object_exists", lambda _key: True)
+    status_res = client.get(f"/api/v1/films/{film_id}/stream-status", headers=DEMO_HEADERS)
+    assert status_res.status_code == 200
+    assert status_res.json()["ready_to_stream"] is True
+
+    publish_res = client.post(f"/api/v1/films/{film_id}/publish", headers=DEMO_HEADERS)
+    assert publish_res.status_code == 200
+    assert publish_res.json()["status"] == "published"
+
+    playback = client.get(f"/api/v1/films/{film_id}/playback")
+    assert playback.status_code == 200
+    body = playback.json()
+    assert body["unlocked"] is True
+    assert body["stream_type"] == "mp4"
+    assert body["token"] == "r2-direct"
+    assert "/primax/video/films/" in body["hls_url"]
+    assert "X-Amz-Signature=" in body["hls_url"]
+
+
+def test_film_can_publish_without_trailer(client: TestClient, monkeypatch):
+    response = client.post(
+        "/api/v1/films",
+        headers=DEMO_HEADERS,
+        json={
+            "title": "Optional Trailer Test",
+            "synopsis": "A test film without a trailer.",
+            "genre": "Drama",
+            "runtime_seconds": 60,
+            "price_cents": 0,
+        },
+    )
+    assert response.status_code == 201
+    film_id = response.json()["film"]["id"]
+
+    monkeypatch.setattr(
+        "app.routers.films.create_tus_upload_endpoint",
+        lambda **_kwargs: ("https://upload.videodelivery.net/test", "stream-video-id"),
+    )
+    stream_upload = client.post(
+        f"/api/v1/films/{film_id}/stream-upload/main_video",
+        headers={
+            **DEMO_HEADERS,
+            "Tus-Resumable": "1.0.0",
+            "Upload-Length": "1024",
+            "Upload-Metadata": "filename dGVzdC5tcDQ=",
+        },
+    )
+    assert stream_upload.status_code == 201
+    assert stream_upload.headers["Location"] == "https://upload.videodelivery.net/test"
+
+    monkeypatch.setattr("app.routers.films.object_exists", lambda _key: True)
+    monkeypatch.setattr(
+        "app.routers.films.get_stream_video_status",
+        lambda _video_id: {"ready_to_stream": False, "state": "inprogress", "error": None},
+    )
+    processing = client.post(f"/api/v1/films/{film_id}/publish", headers=DEMO_HEADERS)
+    assert processing.status_code == 409
+
+    monkeypatch.setattr(
+        "app.routers.films.get_stream_video_status",
+        lambda _video_id: {"ready_to_stream": True, "state": "ready", "error": None},
+    )
+    published = client.post(f"/api/v1/films/{film_id}/publish", headers=DEMO_HEADERS)
+
+    assert published.status_code == 200
+    assert published.json()["status"] == "published"
 
 
 def test_checkout_idempotent_primax_webhook_and_atomic_splits(client: TestClient):
@@ -80,6 +323,7 @@ def test_checkout_idempotent_primax_webhook_and_atomic_splits(client: TestClient
     # 1. Create checkout session with $PRIMAX provider
     sess = client.post(
         "/api/v1/checkout/session",
+        headers=DEMO_HEADERS,
         json={
             "item_type": "film",
             "film_id": glass["id"],
@@ -96,6 +340,7 @@ def test_checkout_idempotent_primax_webhook_and_atomic_splits(client: TestClient
     # Replay same idempotency_key returns same purchase_id
     sess_replay = client.post(
         "/api/v1/checkout/session",
+        headers=DEMO_HEADERS,
         json={
             "item_type": "film",
             "film_id": glass["id"],
@@ -149,6 +394,7 @@ def test_script_license_and_download_unlock(client: TestClient):
 
     sess = client.post(
         "/api/v1/checkout/session",
+        headers=DEMO_HEADERS,
         json={
             "item_type": "script_non_exclusive",
             "script_id": halo["id"],
@@ -172,3 +418,176 @@ def test_script_license_and_download_unlock(client: TestClient):
     dl = client.get(f"/api/v1/scripts/{halo['id']}/download")
     assert dl.status_code == 200
     assert "download_url" in dl.json()
+
+
+def _register(client: TestClient, email: str, username: str, display_name: str, role: str = "viewer"):
+    response = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": email,
+            "username": username,
+            "display_name": display_name,
+            "password": "a-secure-test-password",
+            "role": role,
+        },
+    )
+    assert response.status_code == 201
+    data = response.json()
+    return data, {"Authorization": f"Bearer {data['access_token']}"}
+
+
+def test_script_upload_and_publish_flow(client: TestClient, monkeypatch):
+    _, headers = _register(
+        client,
+        "r2.writer@example.test",
+        "r2.writer",
+        "R2 Writer",
+        role="creator",
+    )
+    response = client.post(
+        "/api/v1/scripts",
+        headers=headers,
+        json={
+            "title": "R2 Upload Test",
+            "logline": "A test script upload.",
+            "genre": "Drama",
+            "format": "short",
+            "page_count": 12,
+        },
+    )
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["script"]["status"] == "draft"
+    assert "/primax/scripts/" in data["upload_urls"]["preview"]
+    assert "X-Amz-Signature=" in data["upload_urls"]["full_pdf"]
+
+    monkeypatch.setattr("app.routers.scripts.object_exists", lambda _key: True)
+    published = client.post(f"/api/v1/scripts/{data['script']['id']}/publish", headers=headers)
+    assert published.status_code == 200
+    assert published.json()["status"] == "published"
+
+
+def test_auth_social_bookmarks_follows_and_comments(client: TestClient):
+    session, headers = _register(
+        client,
+        "viewer.integration@example.test",
+        "viewer.integration",
+        "Viewer Integration",
+    )
+
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "viewer.integration@example.test", "password": "a-secure-test-password"},
+    )
+    assert login.status_code == 200
+    assert login.json()["user"]["id"] == session["user"]["id"]
+    assert client.post(
+        "/api/v1/auth/login",
+        json={"email": "viewer.integration@example.test", "password": "wrong-password"},
+    ).status_code == 401
+
+    films = client.get("/api/v1/films").json()
+    film = next(row for row in films if row["slug"] == "glass-horizon")
+    creator_id = film["creator_id"]
+
+    assert client.put(f"/api/v1/films/{film['id']}/bookmark", headers=headers).status_code == 204
+    assert client.get("/api/v1/me/bookmarks", headers=headers).json() == [film["id"]]
+    assert client.delete(f"/api/v1/films/{film['id']}/bookmark", headers=headers).status_code == 204
+    assert client.get("/api/v1/me/bookmarks", headers=headers).json() == []
+
+    assert client.put(f"/api/v1/creators/{creator_id}/follow", headers=headers).status_code == 204
+    assert client.get("/api/v1/me/follows", headers=headers).json() == [creator_id]
+    assert client.delete(f"/api/v1/creators/{creator_id}/follow", headers=headers).status_code == 204
+    assert client.get("/api/v1/me/follows", headers=headers).json() == []
+
+    comment = client.post(
+        f"/api/v1/films/{film['id']}/comments",
+        headers=headers,
+        json={"text": "A real screening note from the API."},
+    )
+    assert comment.status_code == 201
+    assert comment.json()["author"] == "Viewer Integration"
+    assert client.get(f"/api/v1/films/{film['id']}/comments").json()[0]["text"] == (
+        "A real screening note from the API."
+    )
+
+    notifications = client.get("/api/v1/notifications", headers=headers)
+    assert notifications.status_code == 200
+    assert client.post("/api/v1/notifications/read-all", headers=headers).status_code == 204
+
+
+def test_gift_requires_payment_and_recipient_redemption(client: TestClient, monkeypatch):
+    monkeypatch.setattr("app.routers.films.is_stream_configured", lambda: True)
+    monkeypatch.setattr(
+        "app.routers.films.create_signed_playback_token",
+        lambda video_id, expires_in_seconds: (
+            f"https://stream.test/{video_id}/manifest/video.m3u8?token=test",
+            "test",
+        ),
+    )
+    _, sender_headers = _register(
+        client,
+        "gift.sender@example.test",
+        "gift.sender",
+        "Gift Sender",
+        role="creator",
+    )
+    _, recipient_headers = _register(
+        client,
+        "gift.recipient@example.test",
+        "gift.recipient",
+        "Gift Recipient",
+    )
+    film = next(
+        row for row in client.get("/api/v1/films").json() if row["slug"] == "glass-horizon"
+    )
+
+    created = client.post(
+        "/api/v1/gifts",
+        headers=sender_headers,
+        json={
+            "film_id": film["id"],
+            "recipient_email": "gift.recipient@example.test",
+            "note": "Enjoy the film.",
+            "provider": "primax",
+        },
+    )
+    assert created.status_code == 201
+    order = created.json()
+    assert order["status"] == "pending"
+    assert order["checkout_url"] is None
+    assert client.post(
+        f"/api/v1/gifts/redeem/{order['id']}",
+        headers=recipient_headers,
+    ).status_code == 404
+
+    purchase_ref = order["provider_ref"]
+    raw = json.dumps({"provider_ref": purchase_ref}).encode()
+    sig = hmac.new(settings.PRIMAX_WEBHOOK_SECRET.encode(), raw, hashlib.sha256).hexdigest()
+    settled = client.post(
+        "/api/v1/webhooks/primax",
+        content=raw,
+        headers={"X-Primax-Signature": sig},
+    )
+    assert settled.status_code == 200
+    paid_order = client.get("/api/v1/gifts", headers=sender_headers).json()[0]
+    assert paid_order["status"] == "paid"
+    assert paid_order["redeem_code"]
+
+    code = paid_order["redeem_code"]
+    assert client.post(
+        f"/api/v1/gifts/redeem/{code}",
+        headers=sender_headers,
+    ).status_code == 403
+    redeemed = client.post(
+        f"/api/v1/gifts/redeem/{code}",
+        headers=recipient_headers,
+    )
+    assert redeemed.status_code == 200
+    assert redeemed.json()["status"] == "redeemed"
+
+    library = client.get("/api/v1/library", headers=recipient_headers)
+    assert film["id"] in {row["id"] for row in library.json()["unlocked_films"]}
+    playback = client.get(f"/api/v1/films/{film['id']}/playback", headers=recipient_headers)
+    assert playback.status_code == 200

@@ -111,3 +111,59 @@ CREATE TABLE payout_splits (
 CREATE INDEX idx_films_status_genre ON films(status, genre);
 CREATE INDEX idx_scripts_status_genre ON scripts(status, genre);
 CREATE INDEX idx_purchases_buyer ON purchases(buyer_id, status);
+
+CREATE TABLE auth_credentials (
+    user_id       UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    password_hash TEXT NOT NULL
+);
+
+CREATE TABLE film_comments (
+    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    film_id    UUID NOT NULL REFERENCES films(id) ON DELETE CASCADE,
+    author_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    text       TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE film_bookmarks (
+    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    film_id    UUID NOT NULL REFERENCES films(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, film_id)
+);
+
+CREATE TABLE creator_follows (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    follower_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    creator_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (follower_id, creator_id)
+);
+
+CREATE TABLE user_notifications (
+    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title      TEXT NOT NULL,
+    body       TEXT NOT NULL,
+    kind       TEXT NOT NULL DEFAULT 'sale',
+    is_read    BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE gift_orders (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    sender_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    film_id         UUID NOT NULL REFERENCES films(id) ON DELETE RESTRICT,
+    purchase_id     UUID NOT NULL UNIQUE REFERENCES purchases(id) ON DELETE RESTRICT,
+    recipient_email TEXT NOT NULL,
+    note            TEXT NOT NULL DEFAULT '',
+    delivery_at     TIMESTAMPTZ,
+    redeem_code     TEXT NOT NULL UNIQUE,
+    status          TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'paid', 'redeemed', 'cancelled')),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_film_comments_film_created ON film_comments(film_id, created_at);
+CREATE INDEX idx_user_notifications_user_created ON user_notifications(user_id, created_at);
