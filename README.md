@@ -22,6 +22,7 @@ npm run dev
 
 Opens on http://localhost:5173. Brand colours are set at the top of `src/index.css`.
 Production builds use `https://primax.onrender.com/api/v1` by default; override it with `VITE_API_BASE_URL` if needed. Local Vite development proxies `/api` to `http://127.0.0.1:8000`.
+Client-side routes include `/films/:slug`, `/creators/:username`, `/scripts/:slug`, `/library`, and `/dashboard`. Production static hosting must rewrite unknown paths to `/index.html` so direct links and browser refreshes load the app. Catalog and signed-in account data refresh when a user returns to the tab or revisits a catalog screen after 30 seconds, without continuous polling.
 
 ## Payments
 
