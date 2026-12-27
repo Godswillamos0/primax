@@ -8,7 +8,8 @@ export type ScreenId =
   | 'dashboard'
   | 'wizard'
   | 'library'
-  | 'auth';
+  | 'auth'
+  | 'not-found';
 
 export type RailCategory =
   | 'Trending Shorts'
@@ -31,6 +32,7 @@ export interface FilmComment {
 
 export interface Film {
   id: string;
+  slug: string;
   title: string;
   logline: string;
   synopsis: string;
@@ -108,6 +110,7 @@ export interface ScriptPreviewPage {
 
 export interface ScriptItem {
   id: string;
+  slug: string;
   title: string;
   writerId: string;
   writerName: string;

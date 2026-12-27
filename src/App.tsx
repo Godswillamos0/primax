@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { Check } from 'lucide-react';
+import { useLocation, useNavigate as useRouterNavigate } from 'react-router-dom';
 import {
   api,
   type DashboardData,
@@ -33,6 +34,7 @@ import { DashboardScreen } from './screens/DashboardScreen';
 import { UploadWizardScreen } from './screens/UploadWizardScreen';
 import { LibraryScreen } from './screens/LibraryScreen';
 import { AuthScreen } from './screens/AuthScreen';
+import { pathForScreen, resolveRoute } from './lib/routes';
 
 const EMPTY_USER: UserState = {
   id: '',
@@ -66,15 +68,12 @@ function mapGiftOrder(order: GiftOrderDto): GiftOrder {
 export function App() {
   useCurrency();
   useSolPriceUpdates();
+  const location = useLocation();
+  const routerNavigate = useRouterNavigate();
   const [seasonTheme, setSeasonTheme] = useState<SeasonTheme>(() => resolveInitialSeasonTheme());
-  const [screen, setScreen] = useState<ScreenId>('cinema');
   const [films, setFilms] = useState<Film[]>([]);
   const [scripts, setScripts] = useState<ScriptItem[]>([]);
   const [creators, setCreators] = useState<Creator[]>([]);
-  const [activeFilmId, setActiveFilmId] = useState('');
-  const [activeScriptId, setActiveScriptId] = useState('');
-  const [activeCreatorId, setActiveCreatorId] = useState('');
-  const [toolFilter, setToolFilter] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [checkoutItem, setCheckoutItem] = useState<CheckoutItem | null>(null);
   const [giftFilm, setGiftFilm] = useState<Film | null>(null);
@@ -90,6 +89,28 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const lastCatalogRefresh = useRef(0);
+  const catalogRefreshInFlight = useRef(false);
+
+  const route = resolveRoute(location.pathname, location.search, films, scripts, creators);
+  const { screen, filmId: activeFilmId = '', scriptId: activeScriptId = '', creatorId: activeCreatorId = '' } = route;
+  const toolFilter = route.toolFilter ?? null;
+
+  const refreshCatalogData = useCallback(async () => {
+    const [loadedFilms, loadedScripts, loadedCreators] = await Promise.all([
+      api.getFilms(),
+      api.getScripts(),
+      api.getCreators(),
+    ]);
+    setFilms((current) => loadedFilms.map((film) => ({
+      ...film,
+      comments: current.find((existing) => existing.id === film.id)?.comments ?? film.comments,
+    })));
+    setScripts(loadedScripts);
+    setCreators(loadedCreators);
+    lastCatalogRefresh.current = Date.now();
+  }, []);
 
   const refreshAccountData = useCallback(async () => {
     const [bookmarks, follows, library, userNotifications, userDashboard, gifts] = await Promise.all([
@@ -114,18 +135,8 @@ export function App() {
     let active = true;
     const load = async () => {
       try {
-        const [loadedFilms, loadedScripts, loadedCreators] = await Promise.all([
-          api.getFilms(),
-          api.getScripts(),
-          api.getCreators(),
-        ]);
+        await refreshCatalogData();
         if (!active) return;
-        setFilms(loadedFilms);
-        setScripts(loadedScripts);
-        setCreators(loadedCreators);
-        setActiveFilmId(loadedFilms[0]?.id || '');
-        setActiveScriptId(loadedScripts[0]?.id || '');
-        setActiveCreatorId(loadedCreators[0]?.id || '');
 
         if (api.hasSession()) {
           const currentUser = await api.getCurrentUser();
@@ -146,7 +157,41 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [refreshAccountData]);
+  }, [loadAttempt, refreshAccountData, refreshCatalogData]);
+
+  const refreshIfStale = useCallback(() => {
+    if (
+      document.visibilityState !== 'visible'
+      || Date.now() - lastCatalogRefresh.current < 30_000
+      || catalogRefreshInFlight.current
+    ) {
+      return;
+    }
+    catalogRefreshInFlight.current = true;
+    void refreshCatalogData()
+      .then(() => (user.signedIn ? refreshAccountData() : undefined))
+      .catch((reason: unknown) => {
+        setError(messageFrom(reason));
+      })
+      .finally(() => {
+        catalogRefreshInFlight.current = false;
+      });
+  }, [refreshAccountData, refreshCatalogData, user.signedIn]);
+
+  useEffect(() => {
+    window.addEventListener('focus', refreshIfStale);
+    document.addEventListener('visibilitychange', refreshIfStale);
+    return () => {
+      window.removeEventListener('focus', refreshIfStale);
+      document.removeEventListener('visibilitychange', refreshIfStale);
+    };
+  }, [refreshIfStale]);
+
+  useEffect(() => {
+    if (!loading && ['cinema', 'scripts', 'creators', 'creator-profile'].includes(screen)) {
+      refreshIfStale();
+    }
+  }, [loading, location.pathname, refreshIfStale, screen]);
 
   const showToast = (message: string) => {
     setToast(message);
@@ -195,16 +240,12 @@ export function App() {
     next: ScreenId,
     options?: { creatorId?: string; filmId?: string; scriptId?: string; toolFilter?: string | null }
   ) => {
-    if (options?.creatorId) setActiveCreatorId(options.creatorId);
-    if (options?.filmId) setActiveFilmId(options.filmId);
-    if (options?.scriptId) setActiveScriptId(options.scriptId);
-    if (options && 'toolFilter' in options) setToolFilter(options.toolFilter ?? null);
-    setScreen(next);
+    routerNavigate(pathForScreen(next, options, films, scripts, creators));
   };
 
   const requireUser = () => {
     if (user.signedIn) return true;
-    setScreen('auth');
+    navigate('auth');
     showToast('Sign in to continue.');
     return false;
   };
@@ -368,7 +409,16 @@ export function App() {
             <div className="container-page py-40 text-center">
               <p role="alert" className="text-lg font-semibold">Could not load Primax data.</p>
               <p className="mt-2 text-muted-foreground">{error}</p>
-              <button className="mt-5 text-primary underline" onClick={() => window.location.reload()}>Retry</button>
+              <button
+                className="mt-5 text-primary underline"
+                onClick={() => {
+                  setError(null);
+                  setLoading(true);
+                  setLoadAttempt((attempt) => attempt + 1);
+                }}
+              >
+                Retry
+              </button>
             </div>
           ) : (
             <motion.div
@@ -385,7 +435,7 @@ export function App() {
                   savedFilmIds={savedFilmIds}
                   unlockedFilmIds={unlockedFilmIds}
                   toolFilter={toolFilter}
-                  onClearToolFilter={() => setToolFilter(null)}
+                  onClearToolFilter={() => navigate('cinema')}
                   onSelectFilm={(id) => navigate('watch', { filmId: id })}
                   onSelectScript={(id) => navigate('script-detail', { scriptId: id })}
                   onToggleSave={toggleSaveFilm}
@@ -463,6 +513,12 @@ export function App() {
                   onSelectScript={(id) => navigate('script-detail', { scriptId: id })}
                 />
               )}
+              {screen === 'dashboard' && !user.signedIn && (
+                <div className="container-page py-40 text-center">
+                  <p className="text-lg font-semibold">Sign in to view your creator dashboard.</p>
+                  <button className="mt-4 text-primary underline" onClick={() => navigate('auth')}>Sign in</button>
+                </div>
+              )}
               {screen === 'wizard' && user.signedIn && (
                 <UploadWizardScreen
                   scripts={scripts}
@@ -473,6 +529,12 @@ export function App() {
                   }}
                   onCancel={() => navigate('cinema')}
                 />
+              )}
+              {screen === 'wizard' && !user.signedIn && (
+                <div className="container-page py-40 text-center">
+                  <p className="text-lg font-semibold">Sign in to publish a film.</p>
+                  <button className="mt-4 text-primary underline" onClick={() => navigate('auth')}>Sign in</button>
+                </div>
               )}
               {screen === 'library' && user.signedIn && (
                 <LibraryScreen
@@ -501,6 +563,14 @@ export function App() {
                   onAuthComplete={handleAuthentication}
                   onCancel={() => navigate('cinema')}
                 />
+              )}
+              {screen === 'not-found' && (
+                <div className="container-page py-40 text-center">
+                  <p className="text-lg font-semibold">Page not found.</p>
+                  <button className="mt-4 text-primary underline" onClick={() => navigate('cinema')}>
+                    Return to cinema
+                  </button>
+                </div>
               )}
             </motion.div>
           )}

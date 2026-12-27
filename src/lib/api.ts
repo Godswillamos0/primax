@@ -248,6 +248,7 @@ function formatRuntime(seconds: number) {
 export function mapFilm(dto: FilmDto, comments: FilmComment[] = []): Film {
   return {
     id: dto.id,
+    slug: dto.slug,
     title: dto.title,
     logline: dto.synopsis,
     synopsis: dto.synopsis,
@@ -280,6 +281,7 @@ function mapScriptFormat(format: ScriptDto['format']) {
 function mapScript(dto: ScriptDto): ScriptItem {
   return {
     id: dto.id,
+    slug: dto.slug,
     title: dto.title,
     writerId: dto.writer_id,
     writerName: dto.writer?.display_name || '',
