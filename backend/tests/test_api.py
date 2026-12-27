@@ -67,7 +67,15 @@ def test_protected_routes_require_authentication(client: TestClient):
     assert client.get("/api/v1/library").status_code == 401
 
 
-def test_films_list_and_playback_gate(client: TestClient):
+def test_films_list_and_playback_gate(client: TestClient, monkeypatch):
+    monkeypatch.setattr("app.routers.films.is_stream_configured", lambda: True)
+    monkeypatch.setattr(
+        "app.routers.films.create_signed_playback_token",
+        lambda video_id, expires_in_seconds: (
+            f"https://stream.test/{video_id}/manifest/video.m3u8?token=test",
+            "test",
+        ),
+    )
     res = client.get("/api/v1/films")
     assert res.status_code == 200
     films = res.json()
@@ -85,6 +93,53 @@ def test_films_list_and_playback_gate(client: TestClient):
     # Paid film returns 402 before purchase
     r_paid = client.get(f"/api/v1/films/{paid_film['id']}/playback")
     assert r_paid.status_code == 402
+
+
+def test_film_image_urls_are_signed_for_r2(client: TestClient, monkeypatch):
+    monkeypatch.setattr(
+        "app.schemas.schemas.create_presigned_download_url",
+        lambda key, expires_in: f"https://r2.test/{key}?expires={expires_in}",
+    )
+
+    films = client.get("/api/v1/films").json()
+    film = next(row for row in films if row["slug"] == "glass-horizon")
+
+    assert film["poster_url"] == (
+        f"https://r2.test/{film['poster_r2_key']}?expires=3600"
+    )
+    assert film["thumbnail_url"] == (
+        f"https://r2.test/{film['thumbnail_r2_key']}?expires=3600"
+    )
+
+
+def test_playback_does_not_fall_back_to_demo_video(client: TestClient, monkeypatch):
+    monkeypatch.setattr("app.routers.films.is_stream_configured", lambda: False)
+    monkeypatch.setattr("app.routers.films.object_exists", lambda _key: False)
+
+    films = client.get("/api/v1/films").json()
+    free_film = next(f for f in films if f["slug"] == "below-the-thermocline")
+    response = client.get(f"/api/v1/films/{free_film['id']}/playback")
+
+    assert response.status_code == 503
+    assert "R2 video asset is unavailable" in response.json()["detail"]
+
+
+def test_playback_finds_r2_video_by_film_id(client: TestClient, monkeypatch):
+    monkeypatch.setattr("app.routers.films.is_stream_configured", lambda: False)
+    films = client.get("/api/v1/films").json()
+    free_film = next(f for f in films if f["slug"] == "below-the-thermocline")
+    r2_key = f"video/films/{free_film['id']}/master.mp4"
+    monkeypatch.setattr("app.routers.films.object_exists", lambda key: key == r2_key)
+    monkeypatch.setattr(
+        "app.routers.films.create_presigned_download_url",
+        lambda key, expires_in: f"https://r2.test/{key}",
+    )
+
+    response = client.get(f"/api/v1/films/{free_film['id']}/playback")
+
+    assert response.status_code == 200
+    assert response.json()["stream_type"] == "mp4"
+    assert response.json()["hls_url"] == f"https://r2.test/{r2_key}"
 
 
 def test_script_watermarked_preview_and_download_gate(client: TestClient):
@@ -118,6 +173,43 @@ def test_r2_presigned_urls_use_bucket_and_object_key():
     assert "X-Amz-Signature=" in download_url
 
 
+def test_stream_tus_upload_endpoint_returns_cloudflare_location(monkeypatch):
+    import httpx
+
+    from app.core.config import settings
+    from app.services.streaming import create_tus_upload_endpoint
+
+    monkeypatch.setattr(settings, "STREAM_API_TOKEN", "test-stream-token")
+    monkeypatch.setattr(settings, "STREAM_ACCOUNT_ID", "test-stream-account")
+    response = httpx.Response(
+        201,
+        headers={
+            "Location": "https://upload.videodelivery.net/test-upload",
+            "stream-media-id": "test-stream-video-id",
+        },
+        request=httpx.Request("POST", "https://api.cloudflare.com/"),
+    )
+    captured = {}
+
+    def mock_post(url, headers, timeout):
+        captured.update(url=url, headers=headers, timeout=timeout)
+        return response
+
+    monkeypatch.setattr("app.services.streaming.httpx.post", mock_post)
+    upload_url, video_id = create_tus_upload_endpoint(
+        upload_length=1024,
+        name="Test film",
+        max_duration_seconds=120,
+        creator_id="creator-123",
+    )
+
+    assert upload_url == "https://upload.videodelivery.net/test-upload"
+    assert video_id == "test-stream-video-id"
+    assert captured["url"] == "https://api.cloudflare.com/client/v4/accounts/test-stream-account/stream?direct_user=true"
+    assert captured["headers"]["Upload-Length"] == "1024"
+    assert "requiresignedurls" in captured["headers"]["Upload-Metadata"]
+
+
 def test_film_draft_uses_r2_media_prefixes(client: TestClient):
     response = client.post(
         "/api/v1/films",
@@ -134,9 +226,45 @@ def test_film_draft_uses_r2_media_prefixes(client: TestClient):
     assert response.status_code == 201
     data = response.json()
     assert data["film"]["thumbnail_r2_key"].startswith("images/films/")
+    assert data["film"]["stream_video_id"].startswith("r2:video/films/")
     assert "/primax/video/films/" in data["upload_urls"]["main_video"]
     assert "/primax/video/films/" in data["upload_urls"]["trailer"]
     assert "/primax/images/films/" in data["upload_urls"]["thumbnail"]
+    assert "/primax/images/films/" in data["upload_urls"]["poster"]
+
+
+def test_r2_direct_mp4_publish_and_playback(client: TestClient, monkeypatch):
+    draft = client.post(
+        "/api/v1/films",
+        headers=DEMO_HEADERS,
+        json={
+            "title": "R2 Direct MP4 Film",
+            "synopsis": "Streamed directly from R2 at $0 egress.",
+            "genre": "Sci-Fi",
+            "runtime_seconds": 90,
+            "price_cents": 0,
+        },
+    )
+    assert draft.status_code == 201
+    film_id = draft.json()["film"]["id"]
+
+    monkeypatch.setattr("app.routers.films.object_exists", lambda _key: True)
+    status_res = client.get(f"/api/v1/films/{film_id}/stream-status", headers=DEMO_HEADERS)
+    assert status_res.status_code == 200
+    assert status_res.json()["ready_to_stream"] is True
+
+    publish_res = client.post(f"/api/v1/films/{film_id}/publish", headers=DEMO_HEADERS)
+    assert publish_res.status_code == 200
+    assert publish_res.json()["status"] == "published"
+
+    playback = client.get(f"/api/v1/films/{film_id}/playback")
+    assert playback.status_code == 200
+    body = playback.json()
+    assert body["unlocked"] is True
+    assert body["stream_type"] == "mp4"
+    assert body["token"] == "r2-direct"
+    assert "/primax/video/films/" in body["hls_url"]
+    assert "X-Amz-Signature=" in body["hls_url"]
 
 
 def test_film_can_publish_without_trailer(client: TestClient, monkeypatch):
@@ -155,8 +283,32 @@ def test_film_can_publish_without_trailer(client: TestClient, monkeypatch):
     film_id = response.json()["film"]["id"]
 
     monkeypatch.setattr(
-        "app.routers.films.object_exists",
-        lambda key: not key.endswith("/trailer.mp4"),
+        "app.routers.films.create_tus_upload_endpoint",
+        lambda **_kwargs: ("https://upload.videodelivery.net/test", "stream-video-id"),
+    )
+    stream_upload = client.post(
+        f"/api/v1/films/{film_id}/stream-upload/main_video",
+        headers={
+            **DEMO_HEADERS,
+            "Tus-Resumable": "1.0.0",
+            "Upload-Length": "1024",
+            "Upload-Metadata": "filename dGVzdC5tcDQ=",
+        },
+    )
+    assert stream_upload.status_code == 201
+    assert stream_upload.headers["Location"] == "https://upload.videodelivery.net/test"
+
+    monkeypatch.setattr("app.routers.films.object_exists", lambda _key: True)
+    monkeypatch.setattr(
+        "app.routers.films.get_stream_video_status",
+        lambda _video_id: {"ready_to_stream": False, "state": "inprogress", "error": None},
+    )
+    processing = client.post(f"/api/v1/films/{film_id}/publish", headers=DEMO_HEADERS)
+    assert processing.status_code == 409
+
+    monkeypatch.setattr(
+        "app.routers.films.get_stream_video_status",
+        lambda _video_id: {"ready_to_stream": True, "state": "ready", "error": None},
     )
     published = client.post(f"/api/v1/films/{film_id}/publish", headers=DEMO_HEADERS)
 
@@ -365,7 +517,15 @@ def test_auth_social_bookmarks_follows_and_comments(client: TestClient):
     assert client.post("/api/v1/notifications/read-all", headers=headers).status_code == 204
 
 
-def test_gift_requires_payment_and_recipient_redemption(client: TestClient):
+def test_gift_requires_payment_and_recipient_redemption(client: TestClient, monkeypatch):
+    monkeypatch.setattr("app.routers.films.is_stream_configured", lambda: True)
+    monkeypatch.setattr(
+        "app.routers.films.create_signed_playback_token",
+        lambda video_id, expires_in_seconds: (
+            f"https://stream.test/{video_id}/manifest/video.m3u8?token=test",
+            "test",
+        ),
+    )
     _, sender_headers = _register(
         client,
         "gift.sender@example.test",

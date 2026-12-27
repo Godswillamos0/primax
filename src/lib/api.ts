@@ -1,3 +1,4 @@
+import { Upload } from 'tus-js-client';
 import type {
   Creator,
   Film,
@@ -8,7 +9,10 @@ import type {
   UserState,
 } from '@/types';
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
+const API_BASE = (
+  import.meta.env.VITE_API_BASE_URL
+  || (import.meta.env.DEV ? '/api/v1' : 'https://primax.onrender.com/api/v1')
+).replace(/\/$/, '');
 const TOKEN_KEY = 'primax.accessToken';
 
 export class ApiError extends Error {
@@ -197,7 +201,14 @@ interface PlaybackDto {
   unlocked: boolean;
   hls_url: string;
   token: string;
+  stream_type?: 'hls' | 'mp4';
   expires_in_seconds: number;
+}
+
+interface StreamStatusDto {
+  ready_to_stream: boolean;
+  state: string;
+  error: string | null;
 }
 
 function initials(name: string) {
@@ -505,6 +516,39 @@ export const api = {
   async publishFilm(filmId: string) {
     const film = await request<FilmDto>(`/films/${filmId}/publish`, { method: 'POST' });
     return mapFilm(film);
+  },
+  getStreamStatus(filmId: string) {
+    return request<StreamStatusDto>(`/films/${filmId}/stream-status`);
+  },
+  uploadStreamVideo(
+    filmId: string,
+    asset: 'main_video' | 'trailer',
+    file: File,
+    onProgress: (loaded: number, total: number) => void,
+  ) {
+    return new Promise<void>((resolve, reject) => {
+      const endpoint = `${API_BASE}/films/${filmId}/stream-upload/${asset}`;
+      const token = localStorage.getItem(TOKEN_KEY);
+      const upload = new Upload(file, {
+        endpoint,
+        uploadSize: file.size,
+        chunkSize: 50 * 1024 * 1024,
+        retryDelays: [0, 3000, 5000, 10000, 20000],
+        metadata: {
+          filename: file.name,
+          filetype: file.type || 'application/octet-stream',
+        },
+        onBeforeRequest: (request) => {
+          if (request.getURL() === endpoint && token) {
+            request.setHeader('Authorization', `Bearer ${token}`);
+          }
+        },
+        onProgress,
+        onError: (error) => reject(new Error(`Cloudflare Stream upload failed: ${error.message}`)),
+        onSuccess: () => resolve(),
+      });
+      upload.start();
+    });
   },
   getScriptPreview(scriptId: string) {
     return request<{ preview_url: string; expires_in_seconds: number }>(

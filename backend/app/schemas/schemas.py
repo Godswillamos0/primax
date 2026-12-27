@@ -6,6 +6,14 @@ import uuid
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from app.core.config import settings
+from app.services.storage_r2 import create_presigned_download_url
+
+
+def _film_image_url(object_key: str) -> str:
+    if settings.R2_ACCESS_KEY_ID and settings.R2_SECRET_ACCESS_KEY:
+        return create_presigned_download_url(object_key, expires_in=3600)
+    return f"{settings.R2_PUBLIC_BASE_URL.rstrip('/')}/{object_key.lstrip('/')}"
+
 
 class CreatorSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -48,14 +56,14 @@ class FilmOut(BaseModel):
     @computed_field
     @property
     def thumbnail_url(self) -> str:
-        return f"{settings.R2_PUBLIC_BASE_URL.rstrip('/')}/{self.thumbnail_r2_key.lstrip('/')}"
+        return _film_image_url(self.thumbnail_r2_key)
 
     @computed_field
     @property
     def poster_url(self) -> Optional[str]:
         if not self.poster_r2_key:
             return None
-        return f"{settings.R2_PUBLIC_BASE_URL.rstrip('/')}/{self.poster_r2_key.lstrip('/')}"
+        return _film_image_url(self.poster_r2_key)
 
 
 class FilmCreate(BaseModel):
@@ -63,7 +71,7 @@ class FilmCreate(BaseModel):
     slug: Optional[str] = None
     synopsis: str = Field(min_length=1)
     genre: str
-    runtime_seconds: int = Field(gt=0)
+    runtime_seconds: int = Field(gt=0, le=36000)
     tools_used: List[str] = Field(default_factory=list)
     source_script_id: Optional[uuid.UUID] = None
     price_cents: int = Field(default=0, ge=0)
@@ -82,7 +90,14 @@ class PlaybackTokenOut(BaseModel):
     unlocked: bool
     hls_url: str
     token: str
+    stream_type: Literal["hls", "mp4"] = "hls"
     expires_in_seconds: int
+
+
+class StreamStatusOut(BaseModel):
+    ready_to_stream: bool
+    state: str
+    error: Optional[str] = None
 
 
 class ScriptOut(BaseModel):

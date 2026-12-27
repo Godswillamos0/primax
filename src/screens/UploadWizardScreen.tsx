@@ -16,12 +16,48 @@ interface UploadWizardScreenProps {
 }
 
 type UploadKey = 'main_video' | 'trailer' | 'thumbnail' | 'poster';
+type UploadProgress = Partial<Record<UploadKey, { loaded: number; total: number }>>;
+const STREAM_POLL_INTERVAL_MS = 5000;
+const STREAM_POLL_ATTEMPTS = 120;
+
 const UPLOAD_FIELDS: Array<{ key: UploadKey; label: string; accept: string }> = [
   { key: 'main_video', label: 'Film master', accept: 'video/mp4,video/quicktime' },
   { key: 'trailer', label: 'Trailer', accept: 'video/mp4,video/quicktime' },
   { key: 'thumbnail', label: 'Thumbnail', accept: 'image/*' },
   { key: 'poster', label: 'Poster', accept: 'image/*' },
 ];
+
+function uploadFile(
+  url: string,
+  file: File,
+  label: string,
+  onProgress: (loaded: number, total: number) => void,
+) {
+  return new Promise<void>((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('PUT', url);
+    request.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+    request.upload.addEventListener('progress', (event) => {
+      onProgress(event.loaded, event.lengthComputable ? event.total : file.size);
+    });
+    request.addEventListener('load', () => {
+      if (request.status >= 200 && request.status < 300) {
+        resolve();
+      } else {
+        reject(new Error(`${label} upload failed (${request.status}).`));
+      }
+    });
+    request.addEventListener('error', () => {
+      reject(new Error(
+        `${label} upload could not reach R2. Check that the bucket CORS policy allows PUT from this site with the Content-Type header. The draft remains unpublished.`,
+      ));
+    });
+    request.addEventListener('abort', () => {
+      reject(new Error(`${label} upload was interrupted. The draft remains unpublished.`));
+    });
+    request.send(file);
+  });
+}
 
 function parseRuntime(value: string) {
   const parts = value.split(':').map(Number);
@@ -32,6 +68,20 @@ function parseRuntime(value: string) {
     return parts[0] * 3600 + parts[1] * 60 + parts[2];
   }
   return 0;
+}
+
+async function waitForStreamReady(filmId: string) {
+  for (let attempt = 0; attempt < STREAM_POLL_ATTEMPTS; attempt += 1) {
+    const status = await api.getStreamStatus(filmId);
+    if (status.ready_to_stream) return;
+    if (status.state === 'error') {
+      throw new Error(`Cloudflare Stream could not process this video: ${status.error || 'Unknown processing error'}`);
+    }
+    if (attempt < STREAM_POLL_ATTEMPTS - 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, STREAM_POLL_INTERVAL_MS));
+    }
+  }
+  throw new Error('Cloudflare Stream is still processing the video. The uploaded draft is saved; click “Check & Publish” to try again.');
 }
 
 export function UploadWizardScreen({
@@ -55,6 +105,10 @@ export function UploadWizardScreen({
     poster: null,
   });
   const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const [draftFilmId, setDraftFilmId] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<UploadProgress>({});
   const [error, setError] = useState<string | null>(null);
 
   const toggleTool = (tool: string) => {
@@ -71,6 +125,10 @@ export function UploadWizardScreen({
       setError('Enter a runtime as MM:SS or HH:MM:SS.');
       return;
     }
+    if (runtimeSeconds > 36000) {
+      setError('Cloudflare Stream supports runtimes up to 10 hours.');
+      return;
+    }
     const requiredUploadKeys: UploadKey[] = ['main_video', 'thumbnail', 'poster'];
     const missingFile = UPLOAD_FIELDS.find(({ key }) => requiredUploadKeys.includes(key) && !files[key]);
     if (missingFile) {
@@ -79,7 +137,19 @@ export function UploadWizardScreen({
     }
 
     setSaving(true);
+    setPublishing(false);
+    setProcessing(false);
+    setUploadProgress({});
     try {
+      if (draftFilmId) {
+        setProcessing(true);
+        await waitForStreamReady(draftFilmId);
+        setProcessing(false);
+        setPublishing(true);
+        onPublishFilm(await api.publishFilm(draftFilmId));
+        return;
+      }
+
       const draft = await api.createFilm({
         title: title.trim(),
         synopsis: synopsis.trim(),
@@ -91,33 +161,59 @@ export function UploadWizardScreen({
         pack_price_cents: packPrice ? Math.round(Number(packPrice) * 100) : null,
       });
 
-      await Promise.all(UPLOAD_FIELDS.filter(({ key }) => files[key]).map(async ({ key, label }) => {
-        const uploadUrl = draft.upload_urls[key];
+      const selectedUploads = UPLOAD_FIELDS.filter(({ key }) => files[key]);
+      const initialProgress: UploadProgress = {};
+      selectedUploads.forEach(({ key }) => {
         const file = files[key];
-        if (!uploadUrl || !file) throw new Error(`The API did not provide an upload URL for ${label}.`);
-        let response: Response;
-        try {
-          response = await fetch(uploadUrl, {
-            method: 'PUT',
-            headers: { 'Content-Type': file.type || 'application/octet-stream' },
-            body: file,
-          });
-        } catch {
-          throw new Error(
-            `${label} upload could not reach R2. Check that the bucket CORS policy allows PUT from this site with the Content-Type header. The draft remains unpublished.`,
-          );
-        }
-        if (!response.ok) throw new Error(`${label} upload failed (${response.status}).`);
-      }));
+        if (file) initialProgress[key] = { loaded: 0, total: file.size };
+      });
+      setUploadProgress(initialProgress);
 
+      const uploadResults = await Promise.allSettled(selectedUploads.map(async ({ key, label }) => {
+        const file = files[key];
+        if (!file) return;
+        const onProgress = (loaded: number, total: number) => {
+          setUploadProgress((current) => ({ ...current, [key]: { loaded, total } }));
+        };
+        const uploadUrl = draft.upload_urls[key];
+        if (uploadUrl) {
+          await uploadFile(uploadUrl, file, label, onProgress);
+        } else if (key === 'main_video' || key === 'trailer') {
+          await api.uploadStreamVideo(draft.film.id, key, file, onProgress);
+        } else {
+          throw new Error(`The API did not provide an upload URL for ${label}.`);
+        }
+        setUploadProgress((current) => ({
+          ...current,
+          [key]: { loaded: file.size, total: file.size },
+        }));
+      }));
+      const failedUpload = uploadResults.find((result) => result.status === 'rejected');
+      if (failedUpload?.status === 'rejected') throw failedUpload.reason;
+
+      setDraftFilmId(draft.film.id);
+      setProcessing(true);
+      await waitForStreamReady(draft.film.id);
+      setProcessing(false);
+      setPublishing(true);
       const publishedFilm = await api.publishFilm(draft.film.id);
       onPublishFilm(publishedFilm);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to publish this film.');
     } finally {
       setSaving(false);
+      setPublishing(false);
+      setProcessing(false);
     }
   };
+
+  const progressEntries = UPLOAD_FIELDS.flatMap(({ key, label }) => {
+    const progress = uploadProgress[key];
+    return progress ? [{ key, label, ...progress }] : [];
+  });
+  const totalUploaded = progressEntries.reduce((total, entry) => total + entry.loaded, 0);
+  const totalBytes = progressEntries.reduce((total, entry) => total + entry.total, 0);
+  const overallProgress = totalBytes ? Math.round((totalUploaded / totalBytes) * 100) : 0;
 
   return (
     <div className="container-page pt-24 pb-28 lg:pt-32 lg:pb-20">
@@ -203,13 +299,57 @@ export function UploadWizardScreen({
           <Card className="space-y-4 lg:sticky lg:top-28">
             <h2 className="text-lg font-semibold">Publish via API</h2>
             <p className="text-sm text-muted-foreground">
-              The film is created as a draft, uploads are sent to the configured storage provider, and only then is the publish endpoint called.
+              Media uploads directly to Cloudflare R2 (H.264/AAC MP4 recommended for instant browser playback), or Cloudflare Stream when enabled.
             </p>
             <p className="text-sm">Unlock price: {money(Number(price || 0))}</p>
             <Button className="w-full" disabled={saving} type="submit">
               {saving && <Loader2 className="animate-spin" />}
-              <UploadCloud /> {saving ? 'Uploading & publishing…' : 'Publish film'}
+              <UploadCloud />
+              {processing
+                ? 'Processing in Stream…'
+                : publishing
+                  ? 'Publishing…'
+                  : saving
+                    ? 'Uploading…'
+                    : draftFilmId
+                      ? 'Check & Publish'
+                      : 'Publish film'}
             </Button>
+            {saving && (
+              <div className="space-y-3" aria-live="polite">
+                {progressEntries.length > 0 ? (
+                  <>
+                    <div className="flex justify-between text-xs">
+                      <span>{processing ? 'Cloudflare Stream processing' : 'Uploading media'}</span>
+                      <span>{overallProgress}%</span>
+                    </div>
+                    <progress className="w-full" value={totalUploaded} max={totalBytes} aria-label="Total upload progress" />
+                    <ul className="space-y-2">
+                      {progressEntries.map(({ key, label, loaded, total }) => {
+                        const percent = total ? Math.round((loaded / total) * 100) : 0;
+                        return (
+                          <li key={key}>
+                            <div className="mb-1 flex justify-between text-xs text-muted-foreground">
+                              <span>{label}</span>
+                              <span>{percent}%</span>
+                            </div>
+                            <progress className="w-full" value={loaded} max={total || 1} aria-label={`${label} upload progress`} />
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    {processing
+                      ? 'Waiting for Cloudflare Stream to finish encoding…'
+                      : publishing
+                        ? 'Publishing film…'
+                        : 'Creating draft and preparing uploads…'}
+                  </p>
+                )}
+              </div>
+            )}
             <p className="text-xs text-muted-foreground">
               If storage is not configured, the API draft remains unpublished and the error will be shown here.
             </p>

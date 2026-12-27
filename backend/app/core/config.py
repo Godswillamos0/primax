@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
     DATABASE_URL: str = "sqlite:///./primax.db"
     REDIS_URL: str = "redis://localhost:6379/0"
-    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,https://primaxlive.xyz"
 
     # Auth / JWT
     JWT_SECRET: str = "primax-dev-secret-key-at-least-32-bytes-long"
@@ -23,7 +23,9 @@ class Settings(BaseSettings):
     R2_SECRET_ACCESS_KEY: str = ""
     R2_BUCKET: str = "primax"
     R2_PUBLIC_BASE_URL: str = "https://cdn.primax.studio"
-    STREAM_SIGNING_SECRET: str = "primax-stream-signing-secret-at-least-32-bytes"
+    STREAM_ACCOUNT_ID: Optional[str] = None
+    STREAM_API_TOKEN: str = ""
+    STREAM_CUSTOMER_DOMAIN: str = ""
 
     # Payment Providers (Paystack, Stripe, $PRIMAX)
     PAYSTACK_SECRET_KEY: str = "sk_test_primax_paystack"

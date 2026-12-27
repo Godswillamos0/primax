@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
+import type Hls from 'hls.js';
 import { Bookmark, Check, FileText, Gift, UserPlus } from 'lucide-react';
 import { api } from '@/lib/api';
 import { FadeUp } from '@/components/motion/FadeUp';
@@ -51,15 +52,18 @@ export function WatchScreen({
   const isUnlocked = unlocked || film.price === 0;
   const linkedScript = scripts.find((script) => script.id === film.scriptId);
   const playerRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
   const [tab, setTab] = useState<InfoTab>('about');
   const [commentInput, setCommentInput] = useState('');
   const [playbackUrl, setPlaybackUrl] = useState<string | null>(null);
+  const [streamType, setStreamType] = useState<'hls' | 'mp4'>('hls');
   const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [loadingPlayback, setLoadingPlayback] = useState(false);
 
   useEffect(() => {
     if (!isUnlocked) {
       setPlaybackUrl(null);
+      setStreamType('hls');
       setPlaybackError(null);
       return;
     }
@@ -67,7 +71,10 @@ export function WatchScreen({
     setLoadingPlayback(true);
     setPlaybackError(null);
     api.getPlayback(film.id).then((response) => {
-      if (active) setPlaybackUrl(response.hls_url);
+      if (active) {
+        setStreamType(response.stream_type ?? (response.hls_url.includes('.m3u8') ? 'hls' : 'mp4'));
+        setPlaybackUrl(response.hls_url);
+      }
     }).catch((reason: unknown) => {
       if (active) setPlaybackError(reason instanceof Error ? reason.message : 'Playback is unavailable.');
     }).finally(() => {
@@ -77,6 +84,46 @@ export function WatchScreen({
       active = false;
     };
   }, [film.id, isUnlocked]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !playbackUrl) return;
+
+    if (streamType === 'mp4' || video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = playbackUrl;
+      return () => video.removeAttribute('src');
+    }
+
+    let active = true;
+    let hls: Hls | null = null;
+    import('hls.js').then(({ default: HlsPlayer }) => {
+      if (!active) return;
+      if (!HlsPlayer.isSupported()) {
+        setPlaybackError('This browser does not support HLS playback.');
+        setPlaybackUrl(null);
+        return;
+      }
+      hls = new HlsPlayer();
+      hls.loadSource(playbackUrl);
+      hls.attachMedia(video);
+      hls.on(HlsPlayer.Events.ERROR, (_event, data) => {
+        if (data.fatal) {
+          setPlaybackError('The Cloudflare Stream video could not be played.');
+          setPlaybackUrl(null);
+        }
+      });
+    }).catch(() => {
+      if (active) {
+        setPlaybackError('The HLS playback module could not be loaded.');
+        setPlaybackUrl(null);
+      }
+    });
+
+    return () => {
+      active = false;
+      hls?.destroy();
+    };
+  }, [playbackUrl, streamType]);
 
   const openCheckout = (type: 'film-rent' | 'film-pack') => {
     const isPack = type === 'film-pack';
@@ -105,13 +152,16 @@ export function WatchScreen({
         <div className="relative mx-auto flex aspect-video max-h-[76vh] w-full max-w-[1600px] items-center justify-center">
           {playbackUrl ? (
             <video
+              ref={videoRef}
               key={playbackUrl}
               className="size-full object-contain"
-              src={playbackUrl}
               poster={film.thumbnail}
               controls
               playsInline
-              onError={() => setPlaybackError('The configured stream could not be played. Check the media provider settings.')}
+              onError={() => {
+                setPlaybackError('The video could not be played.');
+                setPlaybackUrl(null);
+              }}
             />
           ) : (
             <div className="relative size-full">
