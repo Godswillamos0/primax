@@ -167,3 +167,12 @@ CREATE TABLE gift_orders (
 
 CREATE INDEX idx_film_comments_film_created ON film_comments(film_id, created_at);
 CREATE INDEX idx_user_notifications_user_created ON user_notifications(user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS creator_profiles (
+    user_id          UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    location         TEXT NOT NULL DEFAULT '',
+    website          TEXT NOT NULL DEFAULT '',
+    x_handle         TEXT NOT NULL DEFAULT '',
+    instagram_handle TEXT NOT NULL DEFAULT '',
+    specialties      TEXT[] NOT NULL DEFAULT '{}'
+);

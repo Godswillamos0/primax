@@ -12,11 +12,13 @@ interface PosterCardProps {
 }
 
 export function PosterImage({ film, className }: { film: Film; className?: string }) {
+  if (!film.thumbnail) return null;
   return (
     <img
       src={film.thumbnail}
       alt=""
       loading="lazy"
+      decoding="async"
       style={{ filter: film.thumbnailFilter, objectPosition: `${film.posterFocus ?? '50%'} 50%` }}
       className={cn('size-full object-cover', className)}
     />

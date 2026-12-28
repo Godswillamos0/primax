@@ -8,6 +8,7 @@ import {
   Library,
   LogIn,
   LogOut,
+  Pencil,
   Plus,
   Rocket,
   Search,
@@ -71,6 +72,17 @@ export function Navbar({
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+
+  const launchMenu = (
+    <DropdownMenuContent className="w-56">
+      <DropdownMenuItem onSelect={() => go('wizard')}>
+        <Clapperboard /> Launch a Film
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => go('script-wizard')}>
+        <FileText /> Launch a Script
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  );
 
   return (
     <>
@@ -153,10 +165,15 @@ export function Navbar({
               </DropdownMenuContent>
             </DropdownMenu>
 
-            <Button size="sm" className="mx-2 hidden lg:inline-flex" onClick={() => go('wizard')}>
-              <Plus />
-              Launch a Project
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" className="mx-2 hidden lg:inline-flex">
+                  <Plus />
+                  Launch a Project
+                </Button>
+              </DropdownMenuTrigger>
+              {launchMenu}
+            </DropdownMenu>
 
             <DropdownMenu>
               <DropdownMenuTrigger aria-label="Account menu" className="rounded-full">
@@ -173,14 +190,22 @@ export function Navbar({
                     <DropdownMenuItem onSelect={() => go('dashboard')}>
                       <LayoutDashboard /> Creator Launchpad
                     </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => onNavigate('creator-profile', { creatorId: user.id })}>
-                      <User /> Studio Profile
+                    {user.role !== 'viewer' && (
+                      <DropdownMenuItem onSelect={() => onNavigate('creator-profile', { creatorId: user.id })}>
+                        <User /> Studio Profile
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem onSelect={() => go('profile-edit')}>
+                      <Pencil /> Edit Profile
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => go('library')}>
                       <Library /> Library & Purchases
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => go('wizard')}>
-                      <Rocket /> Launch a Project
+                      <Rocket /> Launch a Film
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => go('script-wizard')}>
+                      <FileText /> Launch a Script
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={onToggleSeasonTheme}>
                       <Snowflake /> {seasonTheme === 'christmas' ? 'Christmas Special' : 'Standard Theme'}
@@ -206,7 +231,7 @@ export function Navbar({
         </div>
       </header>
 
-      {activeScreen !== 'wizard' && (
+      {!['wizard', 'script-wizard'].includes(activeScreen) && (
         <nav
           aria-label="Mobile"
           className="fixed inset-x-0 bottom-0 z-50 grid h-16 grid-cols-5 items-center border-t bg-background lg:hidden"
@@ -214,9 +239,14 @@ export function Navbar({
           {[LINKS[0], LINKS[1], null, LINKS[2], LINKS[3]].map((link) => {
             if (!link) {
               return (
-                <Button key="upload" size="icon" aria-label="Launch a Project" className="mx-auto" onClick={() => go('wizard')}>
-                  <Plus className="size-5" />
-                </Button>
+                <DropdownMenu key="upload">
+                  <DropdownMenuTrigger asChild>
+                    <Button size="icon" aria-label="Launch a Project" className="mx-auto">
+                      <Plus className="size-5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  {launchMenu}
+                </DropdownMenu>
               );
             }
             const active = link.match.includes(activeScreen);

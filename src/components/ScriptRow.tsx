@@ -39,7 +39,9 @@ export function ScriptRow({ script, onSelect }: { script: ScriptItem; onSelect: 
         </span>
         <span className="text-right">
           <span className="block text-lg font-semibold">${script.nonExclusivePrice}</span>
-          <span className={cn(MUTED, 'block')}>/ ${script.exclusivePrice} excl.</span>
+          {script.exclusivePrice > 0 && (
+            <span className={cn(MUTED, 'block')}>/ ${script.exclusivePrice} excl.</span>
+          )}
         </span>
       </button>
     </li>

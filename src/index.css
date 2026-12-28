@@ -22,6 +22,8 @@
   --border: #2a2a2a;
   --input: #383838;
   --ring: #ffde00;
+  /* Errors. Orange, to stay clear of red and of the brand yellow. */
+  --destructive: #ff9d5c;
 }
 
 @theme inline {
@@ -42,6 +44,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);

@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Check, Globe, Play, UserPlus } from 'lucide-react';
+import { Check, Globe, MapPin, Pencil, Play, UserPlus } from 'lucide-react';
 import { FadeUp } from '@/components/motion/FadeUp';
 import { TextReveal } from '@/components/motion/TextReveal';
 import { PosterCard } from '@/components/PosterCard';
 import { ScriptRow } from '@/components/ScriptRow';
+import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Tabs } from '@/components/ui/tabs';
 import { money } from '@/lib/currency';
@@ -11,6 +12,8 @@ import type { Creator, Film, ScriptItem } from '@/types';
 
 interface CreatorProfileScreenProps {
   creator: Creator;
+  isOwner: boolean;
+  onEdit: () => void;
   films: Film[];
   scripts: ScriptItem[];
   savedFilmIds: string[];
@@ -26,6 +29,8 @@ type ProfileTab = 'films' | 'scripts' | 'packs' | 'about';
 
 export function CreatorProfileScreen({
   creator,
+  isOwner,
+  onEdit,
   films,
   scripts,
   savedFilmIds,
@@ -48,6 +53,9 @@ export function CreatorProfileScreen({
         {banner && <img src={banner} alt="" className="absolute inset-0 size-full object-cover" />}
         <div className="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-background/20" />
         <div className="container-page relative pt-32 pb-10">
+          {/^https?:/.test(creator.avatar) && (
+            <Avatar initials={creator.avatar} className="mb-5 size-20 sm:size-24" />
+          )}
           <TextReveal
             as="h1"
             text={creator.name}
@@ -55,16 +63,25 @@ export function CreatorProfileScreen({
           />
           <FadeUp delay={0.25} className="mt-5 flex flex-wrap items-end justify-between gap-6">
             <div className="max-w-2xl">
-              <p className="text-sm">
-                {creator.handle}{creator.verified ? ' · Verified creator' : ''}
+              <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                <span>{creator.handle}{creator.verified ? ' · Verified creator' : ''}</span>
+                {creator.location && (
+                  <span className="flex items-center gap-1.5"><MapPin className="size-3.5" /> {creator.location}</span>
+                )}
               </p>
               <p className="mt-3 text-base leading-relaxed text-foreground/85 sm:text-lg">{creator.bio}</p>
             </div>
             <div className="flex flex-wrap gap-3">
-              <Button size="lg" variant={followed ? 'secondary' : 'default'} onClick={() => onToggleFollow(creator.id)}>
-                {followed ? <Check /> : <UserPlus />}
-                {followed ? 'Following' : 'Follow Studio'}
-              </Button>
+              {isOwner ? (
+                <Button size="lg" onClick={onEdit}>
+                  <Pencil /> Edit Profile
+                </Button>
+              ) : (
+                <Button size="lg" variant={followed ? 'secondary' : 'default'} onClick={() => onToggleFollow(creator.id)}>
+                  {followed ? <Check /> : <UserPlus />}
+                  {followed ? 'Following' : 'Follow Studio'}
+                </Button>
+              )}
               {spotlight && (
                 <Button size="lg" variant="secondary" onClick={() => onSelectFilm(spotlight.id)}>
                   <Play className="fill-current" /> Watch Spotlight
@@ -73,7 +90,7 @@ export function CreatorProfileScreen({
               {creator.socials?.website && (
                 <Button asChild size="icon" variant="secondary" className="size-12">
                   <a
-                    href={`https://${creator.socials.website}`}
+                    href={creator.socials.website}
                     target="_blank"
                     rel="noreferrer"
                     aria-label={`Open ${creator.socials.website}`}
@@ -152,10 +169,15 @@ export function CreatorProfileScreen({
                 ['Username', creator.handle],
                 ['Verified', creator.verified ? 'Yes' : 'No'],
                 ...(creator.bio ? [['About', creator.bio]] : []),
+                ...(creator.roles.length ? [['What they do', creator.roles.join(', ')]] : []),
+                ...(creator.location ? [['Location', creator.location]] : []),
+                ...(creator.socials?.website ? [['Website', <ProfileLink key="web" href={creator.socials.website} />]] : []),
+                ...(creator.socials?.x ? [['X', <ProfileLink key="x" href={`https://x.com/${creator.socials.x}`} text={`@${creator.socials.x}`} />]] : []),
+                ...(creator.socials?.instagram ? [['Instagram', <ProfileLink key="ig" href={`https://instagram.com/${creator.socials.instagram}`} text={`@${creator.socials.instagram}`} />]] : []),
               ].map(([k, v]) => (
-                <div key={k} className="grid grid-cols-[120px_1fr] gap-4 border-b py-4 sm:grid-cols-[200px_1fr]">
+                <div key={String(k)} className="grid grid-cols-[120px_1fr] gap-4 border-b py-4 sm:grid-cols-[200px_1fr]">
                   <dt className="text-muted-foreground">{k}</dt>
-                  <dd>{v}</dd>
+                  <dd className="min-w-0 break-words">{v}</dd>
                 </div>
               ))}
             </dl>
@@ -163,5 +185,13 @@ export function CreatorProfileScreen({
         </FadeUp>
       </div>
     </div>
+  );
+}
+
+function ProfileLink({ href, text }: { href: string; text?: string }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer nofollow" className="underline underline-offset-4 hover:text-primary">
+      {text ?? href.replace(/^https?:\/\//, '').replace(/\/$/, '')}
+    </a>
   );
 }

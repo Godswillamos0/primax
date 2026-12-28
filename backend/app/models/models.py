@@ -58,6 +58,27 @@ class User(Base):
 
     scripts: Mapped[List["Script"]] = relationship("Script", back_populates="writer", cascade="all, delete-orphan")
     films: Mapped[List["Film"]] = relationship("Film", back_populates="creator", cascade="all, delete-orphan")
+    profile: Mapped[Optional["CreatorProfile"]] = relationship(
+        "CreatorProfile", uselist=False, cascade="all, delete-orphan"
+    )
+
+
+class CreatorProfile(Base):
+    """
+    Extra details on a creator page. Kept in its own table so that existing databases pick it up
+    on the next start without altering `users`.
+    """
+
+    __tablename__ = "creator_profiles"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    location: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    website: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    x_handle: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    instagram_handle: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    specialties: Mapped[List[str]] = mapped_column(StringArray, nullable=False, default=list)
 
 
 class AuthCredential(Base):

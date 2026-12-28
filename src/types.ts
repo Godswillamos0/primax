@@ -7,6 +7,8 @@ export type ScreenId =
   | 'creator-profile'
   | 'dashboard'
   | 'wizard'
+  | 'script-wizard'
+  | 'profile-edit'
   | 'library'
   | 'auth'
   | 'not-found';
@@ -16,6 +18,8 @@ export type RailCategory =
   | 'Episodic Series'
   | 'Cyberpunk & Sci-Fi'
   | 'New Releases';
+
+export type PublishStatus = 'live' | 'hidden' | 'draft';
 
 export interface ChapterMarker {
   time: number; // seconds
@@ -51,6 +55,7 @@ export interface Film {
   /** Horizontal focus of the 2:3 poster crop, e.g. '34%' */
   posterFocus?: string;
   featured?: boolean;
+  status?: PublishStatus;
   badge?: string;
   scriptId?: string;
   tools: string[];
@@ -116,6 +121,8 @@ export interface ScriptItem {
   writerName: string;
   genre: string;
   format: string;
+  formatId?: 'short' | 'feature' | 'pilot' | 'spec';
+  status?: PublishStatus;
   pageCount: number;
   logline: string;
   nonExclusivePrice: number;
@@ -150,6 +157,12 @@ export interface Creator {
   socials?: { x?: string; instagram?: string; website?: string };
   joined?: string;
   tools: string[];
+}
+
+/** The signed-in person's own profile. */
+export interface MyProfile extends Creator {
+  email: string;
+  role: string;
 }
 
 export interface CheckoutItem {
@@ -192,5 +205,6 @@ export interface UserState {
   email: string;
   ip?: string;
   avatar: string;
+  role?: string;
   onboardingGoal: 'Watch Films' | 'Launch AI Movies' | 'Sell Scripts';
 }

@@ -2,6 +2,7 @@ import { Check, UserPlus } from 'lucide-react';
 import { motion } from 'motion/react';
 import { FadeUp } from '@/components/motion/FadeUp';
 import { TextReveal } from '@/components/motion/TextReveal';
+import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import type { Creator, Film, ScriptItem } from '@/types';
 
@@ -43,6 +44,7 @@ export function CreatorsDirectoryScreen({
           const following = followedCreatorIds.includes(creator.id);
           const filmCount = films.filter((f) => f.creatorId === creator.id).length;
           const scriptCount = scripts.filter((s) => s.writerId === creator.id).length;
+          const cover = creator.banner || films.find((f) => f.creatorId === creator.id)?.thumbnail;
           const work = [filmCount && plural(filmCount, 'Film'), scriptCount && plural(scriptCount, 'Script')]
             .filter(Boolean)
             .join(' · ');
@@ -57,12 +59,19 @@ export function CreatorsDirectoryScreen({
             >
               <article className="group relative grid items-center gap-x-10 gap-y-5 py-7 md:grid-cols-[320px_minmax(0,1fr)_auto]">
                 <div className="aspect-[2/1] overflow-hidden rounded-lg md:aspect-video">
-                  <img
-                    src={creator.banner}
-                    alt=""
-                    loading="lazy"
-                    className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
+                  {cover ? (
+                    <img
+                      src={cover}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div className="flex size-full items-center justify-center bg-card">
+                      <Avatar initials={creator.avatar} className="size-20 text-2xl" />
+                    </div>
+                  )}
                 </div>
                 <div>
                   <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">

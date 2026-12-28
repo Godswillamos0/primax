@@ -7,6 +7,8 @@ AI animated video and script marketplace. Writers list screenplays, directors li
 - **Cinema:** watch trailers, unlock films, buy 4K downloads and production packs
 - **Scripts:** read watermarked previews and license screenplays (non-exclusive, exclusive or co-revenue share)
 - **Creator Launchpad:** launch a film, attach its script, set prices, and track sales and payouts
+- **Launch a script:** `/scripts/new` reads the PDF, counts its pages and makes the watermarked preview in the writer's browser. Interrupted launches are kept as drafts
+- **Edit profile:** `/profile/edit` for pictures, bio, specialties and links. Films and scripts are edited, hidden or shown again from the Launchpad
 - **Library:** unlocked films, licensed scripts, certificates and production packs
 
 The frontend loads films, scripts, creators and account data from the FastAPI backend. Authentication, bookmarks, follows, comments, notifications, library access, checkout sessions and gifts use the API.
@@ -22,7 +24,7 @@ npm run dev
 
 Opens on http://localhost:5173. Brand colours are set at the top of `src/index.css`.
 Production builds use `https://primax.onrender.com/api/v1` by default; override it with `VITE_API_BASE_URL` if needed. Local Vite development proxies `/api` to `http://127.0.0.1:8000`.
-Client-side routes include `/films/:slug`, `/creators/:username`, `/scripts/:slug`, `/library`, and `/dashboard`. Production static hosting must rewrite unknown paths to `/index.html` so direct links and browser refreshes load the app. Catalog and signed-in account data refresh when a user returns to the tab or revisits a catalog screen after 30 seconds, without continuous polling.
+Client-side routes include `/films/:slug`, `/creators/:username`, `/scripts/:slug`, `/library`, `/dashboard`, `/scripts/new`, and `/profile/edit`. Production static hosting must rewrite unknown paths to `/index.html` so direct links and browser refreshes load the app. Catalog and signed-in account data refresh when a user returns to the tab or revisits a catalog screen after 30 seconds, without continuous polling. The last catalog is kept in the browser and shown at once on the next visit while a fresh copy loads.
 
 For a Render Static Site, add a rewrite rule in **Redirects/Rewrites**: source `/*`, destination `/index.html`, action **Rewrite**. For the API web service, use `/health` as Render's health-check path; it verifies the API process without waking a scale-to-zero database. `/ready` runs a database query and is intended for manual or occasional checks, not frequent health probes. Run `python backend/audit_catalog_assets.py` from the repository root to read-only check that published film images and videos exist in the configured R2 bucket or are ready in Cloudflare Stream. It exits with status 1 and lists any missing assets.
 
