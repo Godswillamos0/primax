@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { Check } from 'lucide-react';
 import { useLocation, useNavigate as useRouterNavigate } from 'react-router-dom';
@@ -24,17 +24,24 @@ import { CheckoutModal } from './components/CheckoutModal';
 import { GiftModal } from './components/GiftModal';
 import { useCurrency, useSolPriceUpdates } from './lib/currency';
 import { Footer } from './components/Footer';
-import { HomeScreen } from './screens/HomeScreen';
-import { WatchScreen } from './screens/WatchScreen';
-import { ScriptMarketplaceScreen } from './screens/ScriptMarketplaceScreen';
-import { ScriptDetailScreen } from './screens/ScriptDetailScreen';
-import { CreatorsDirectoryScreen } from './screens/CreatorsDirectoryScreen';
-import { CreatorProfileScreen } from './screens/CreatorProfileScreen';
-import { DashboardScreen } from './screens/DashboardScreen';
-import { UploadWizardScreen } from './screens/UploadWizardScreen';
-import { LibraryScreen } from './screens/LibraryScreen';
-import { AuthScreen } from './screens/AuthScreen';
 import { pathForScreen, resolveRoute } from './lib/routes';
+
+const HomeScreen = lazy(() => import('./screens/HomeScreen').then(({ HomeScreen: screen }) => ({ default: screen })));
+const WatchScreen = lazy(() => import('./screens/WatchScreen').then(({ WatchScreen: screen }) => ({ default: screen })));
+const ScriptMarketplaceScreen = lazy(() => import('./screens/ScriptMarketplaceScreen')
+  .then(({ ScriptMarketplaceScreen: screen }) => ({ default: screen })));
+const ScriptDetailScreen = lazy(() => import('./screens/ScriptDetailScreen')
+  .then(({ ScriptDetailScreen: screen }) => ({ default: screen })));
+const CreatorsDirectoryScreen = lazy(() => import('./screens/CreatorsDirectoryScreen')
+  .then(({ CreatorsDirectoryScreen: screen }) => ({ default: screen })));
+const CreatorProfileScreen = lazy(() => import('./screens/CreatorProfileScreen')
+  .then(({ CreatorProfileScreen: screen }) => ({ default: screen })));
+const DashboardScreen = lazy(() => import('./screens/DashboardScreen')
+  .then(({ DashboardScreen: screen }) => ({ default: screen })));
+const UploadWizardScreen = lazy(() => import('./screens/UploadWizardScreen')
+  .then(({ UploadWizardScreen: screen }) => ({ default: screen })));
+const LibraryScreen = lazy(() => import('./screens/LibraryScreen').then(({ LibraryScreen: screen }) => ({ default: screen })));
+const AuthScreen = lazy(() => import('./screens/AuthScreen').then(({ AuthScreen: screen }) => ({ default: screen })));
 
 const EMPTY_USER: UserState = {
   id: '',
@@ -421,12 +428,13 @@ export function App() {
               </button>
             </div>
           ) : (
-            <motion.div
-              key={`${screen}-${activeFilmId}-${activeScriptId}-${activeCreatorId}`}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.35 }}
-            >
+            <Suspense fallback={<p className="container-page py-40 text-center text-muted-foreground">Loading page…</p>}>
+              <motion.div
+                key={`${screen}-${activeFilmId}-${activeScriptId}-${activeCreatorId}`}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.35 }}
+              >
               {error && <p role="alert" className="fixed top-20 right-4 z-[100] max-w-md rounded-lg border bg-background p-3 text-sm text-destructive">{error}</p>}
               {screen === 'cinema' && (
                 <HomeScreen
@@ -572,7 +580,8 @@ export function App() {
                   </button>
                 </div>
               )}
-            </motion.div>
+              </motion.div>
+            </Suspense>
           )}
         </main>
 

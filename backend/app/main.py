@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import settings
 from app.core.database import Base, SessionLocal, engine
@@ -50,6 +52,16 @@ def health_check():
         "season_theme": settings.SEASON_THEME,
         "token": "$PRIMAX",
     }
+
+
+@app.get("/ready", tags=["Health"])
+def readiness_check():
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except SQLAlchemyError as error:
+        raise HTTPException(status_code=503, detail="Database is unavailable") from error
+    return {"status": "ready", "service": "primax-api"}
 
 
 app.include_router(films.router, prefix=settings.API_V1_PREFIX)

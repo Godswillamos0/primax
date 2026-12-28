@@ -24,6 +24,8 @@ Opens on http://localhost:5173. Brand colours are set at the top of `src/index.c
 Production builds use `https://primax.onrender.com/api/v1` by default; override it with `VITE_API_BASE_URL` if needed. Local Vite development proxies `/api` to `http://127.0.0.1:8000`.
 Client-side routes include `/films/:slug`, `/creators/:username`, `/scripts/:slug`, `/library`, and `/dashboard`. Production static hosting must rewrite unknown paths to `/index.html` so direct links and browser refreshes load the app. Catalog and signed-in account data refresh when a user returns to the tab or revisits a catalog screen after 30 seconds, without continuous polling.
 
+For a Render Static Site, add a rewrite rule in **Redirects/Rewrites**: source `/*`, destination `/index.html`, action **Rewrite**. For the API web service, use `/health` as Render's health-check path; it verifies the API process without waking a scale-to-zero database. `/ready` runs a database query and is intended for manual or occasional checks, not frequent health probes. Run `python backend/audit_catalog_assets.py` from the repository root to read-only check that published film images and videos exist in the configured R2 bucket or are ready in Cloudflare Stream. It exits with status 1 and lists any missing assets.
+
 ## Payments
 
 Buyers pay in USDC, USDT or SOL by scanning a Solana Pay QR code. Prices are stored in US dollars: USDC and USDT are charged one to one, SOL at the live rate.
