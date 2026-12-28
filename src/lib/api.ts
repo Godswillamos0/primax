@@ -15,7 +15,6 @@ const API_BASE = (
   import.meta.env.VITE_API_BASE_URL
   || (import.meta.env.DEV ? '/api/v1' : 'https://primax.onrender.com/api/v1')
 ).replace(/\/$/, '');
-const TOKEN_KEY = 'primax.accessToken';
 
 export class ApiError extends Error {
   constructor(
@@ -39,7 +38,21 @@ async function request<T>(path: string, init: RequestInit = {}, signed = true): 
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json');
 
-  const response = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  let response = await fetch(`${API_BASE}${path}`, { ...init, headers, credentials: 'include' });
+  if (
+    response.status === 401
+    && path !== '/auth/login'
+    && path !== '/auth/register'
+    && path !== '/auth/refresh'
+  ) {
+    const refreshed = await fetch(`${API_BASE}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+    });
+    if (refreshed.ok) {
+      response = await fetch(`${API_BASE}${path}`, { ...init, headers, credentials: 'include' });
+    }
+  }
   if (!response.ok) {
     const body = await response.text();
     let message = body || response.statusText;
@@ -411,7 +424,7 @@ export const catalogs = {
 
 export const api = {
   hasSession() {
-    return Boolean(localStorage.getItem(TOKEN_KEY));
+    return true;
   },
   async getCurrentUser() {
     return mapUser(await request<AuthUserDto>('/auth/me'));
@@ -427,7 +440,6 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(input),
     });
-    localStorage.setItem(TOKEN_KEY, session.access_token);
     return mapUser(session.user);
   },
   async login(email: string, password: string) {
@@ -435,11 +447,13 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
-    localStorage.setItem(TOKEN_KEY, session.access_token);
     return mapUser(session.user);
   },
-  logout() {
-    localStorage.removeItem(TOKEN_KEY);
+  async logout() {
+    await fetch(`${API_BASE}/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+    }).catch(() => undefined);
   },
   async getBookmarks() {
     return request<string[]>('/me/bookmarks');
@@ -615,7 +629,6 @@ export const api = {
   ) {
     return import('tus-js-client').then(({ Upload }) => new Promise<void>((resolve, reject) => {
       const endpoint = `${API_BASE}/films/${filmId}/stream-upload/${asset}`;
-      const token = localStorage.getItem(TOKEN_KEY);
       const upload = new Upload(file, {
         endpoint,
         uploadSize: file.size,
@@ -624,11 +637,6 @@ export const api = {
         metadata: {
           filename: file.name,
           filetype: file.type || 'application/octet-stream',
-        },
-        onBeforeRequest: (request) => {
-          if (request.getURL() === endpoint && token) {
-            request.setHeader('Authorization', `Bearer ${token}`);
-          }
         },
         onProgress,
         onError: (error) => reject(new Error(`Cloudflare Stream upload failed: ${error.message}`)),

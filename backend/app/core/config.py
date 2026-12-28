@@ -13,7 +13,10 @@ class Settings(BaseSettings):
     # Auth / JWT
     JWT_SECRET: str = "primax-dev-secret-key-at-least-32-bytes-long"
     JWT_ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 30
+    AUTH_COOKIE_SECURE: bool = True
+    AUTH_COOKIE_SAMESITE: str = "none"
     ENABLE_DEMO_AUTH: bool = False
 
     # Cloudflare R2 & Stream

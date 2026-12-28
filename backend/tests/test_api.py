@@ -17,6 +17,8 @@ os.environ["R2_ACCOUNT_ID"] = "test-account"
 os.environ["R2_ACCESS_KEY_ID"] = "test-access-key"
 os.environ["R2_SECRET_ACCESS_KEY"] = "test-secret-key"
 os.environ["R2_BUCKET"] = "primax"
+os.environ["AUTH_COOKIE_SECURE"] = "false"
+os.environ["AUTH_COOKIE_SAMESITE"] = "lax"
 
 from app.core.config import settings  # noqa: E402
 from app.core.database import _normalize_database_url, engine  # noqa: E402
@@ -60,6 +62,26 @@ def test_health(client: TestClient):
     body = res.json()
     assert body["status"] == "ok"
     assert body["token"] == "$PRIMAX"
+
+
+def test_readiness_checks_database(client: TestClient):
+    response = client.get("/ready")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ready"
+
+
+def test_readiness_returns_unavailable_when_database_fails(client: TestClient, monkeypatch):
+    def fail_connect():
+        from sqlalchemy.exc import SQLAlchemyError
+
+        raise SQLAlchemyError("database unavailable")
+
+    monkeypatch.setattr("app.main.engine.connect", fail_connect)
+
+    response = client.get("/ready")
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Database is unavailable"
 
 
 def test_protected_routes_require_authentication(client: TestClient):
@@ -155,7 +177,7 @@ def test_script_watermarked_preview_and_download_gate(client: TestClient):
     assert "scripts/halo-nine/preview.pdf" in preview["preview_url"]
 
     # Unlicensed download must be 403
-    dl = client.get(f"/api/v1/scripts/{halo['id']}/download")
+    dl = client.get(f"/api/v1/scripts/{halo['id']}/download", headers=DEMO_HEADERS)
     assert dl.status_code == 403
 
 
@@ -316,7 +338,15 @@ def test_film_can_publish_without_trailer(client: TestClient, monkeypatch):
     assert published.json()["status"] == "published"
 
 
-def test_checkout_idempotent_primax_webhook_and_atomic_splits(client: TestClient):
+def test_checkout_idempotent_primax_webhook_and_atomic_splits(client: TestClient, monkeypatch):
+    monkeypatch.setattr("app.routers.films.is_stream_configured", lambda: True)
+    monkeypatch.setattr(
+        "app.routers.films.create_signed_playback_token",
+        lambda video_id, expires_in_seconds: (
+            f"https://stream.test/{video_id}/manifest/video.m3u8?token=test",
+            "test",
+        ),
+    )
     films = client.get("/api/v1/films").json()
     glass = next(f for f in films if f["slug"] == "glass-horizon")
 
@@ -373,7 +403,7 @@ def test_checkout_idempotent_primax_webhook_and_atomic_splits(client: TestClient
     assert wh2.json()["idempotent_replay"] is True
 
     # 3. Playback is now unlocked!
-    pb = client.get(f"/api/v1/films/{glass['id']}/playback")
+    pb = client.get(f"/api/v1/films/{glass['id']}/playback", headers=DEMO_HEADERS)
     assert pb.status_code == 200
     assert pb.json()["unlocked"] is True
 
@@ -415,7 +445,7 @@ def test_script_license_and_download_unlock(client: TestClient):
     assert wh.status_code == 200
     assert wh.json()["status"] == "paid"
 
-    dl = client.get(f"/api/v1/scripts/{halo['id']}/download")
+    dl = client.get(f"/api/v1/scripts/{halo['id']}/download", headers=DEMO_HEADERS)
     assert dl.status_code == 200
     assert "download_url" in dl.json()
 
@@ -466,6 +496,45 @@ def test_script_upload_and_publish_flow(client: TestClient, monkeypatch):
     published = client.post(f"/api/v1/scripts/{data['script']['id']}/publish", headers=headers)
     assert published.status_code == 200
     assert published.json()["status"] == "published"
+
+
+def test_auth_refresh_rotates_and_logout_revokes(client: TestClient, monkeypatch):
+    session, _ = _register(
+        client,
+        "refresh.integration@example.test",
+        "refresh.integration",
+        "Refresh Integration",
+    )
+
+    refresh_jtis = {}
+
+    def store_refresh(jti: str, user_id: str, _ttl: int):
+        refresh_jtis[jti] = user_id
+
+    def refresh_user(jti: str):
+        return refresh_jtis.get(jti)
+
+    monkeypatch.setattr("app.routers.auth.session_store.store_refresh", store_refresh)
+    monkeypatch.setattr("app.routers.auth.session_store.refresh_user", refresh_user)
+    monkeypatch.setattr("app.routers.auth.session_store.revoke_refresh", lambda jti: refresh_jtis.pop(jti, None))
+
+    register_refresh = client.cookies.get("primax_refresh")
+    assert register_refresh
+    import jwt
+    refresh_payload = jwt.decode(
+        register_refresh,
+        settings.JWT_SECRET,
+        algorithms=[settings.JWT_ALGORITHM],
+    )
+    refresh_jtis[refresh_payload["jti"]] = session["user"]["id"]
+
+    refreshed = client.post("/api/v1/auth/refresh")
+    assert refreshed.status_code == 200
+    assert refreshed.json()["user"]["id"] == session["user"]["id"]
+
+    logged_out = client.post("/api/v1/auth/logout")
+    assert logged_out.status_code == 204
+    assert client.get("/api/v1/auth/me").status_code == 401
 
 
 def test_auth_social_bookmarks_follows_and_comments(client: TestClient):
