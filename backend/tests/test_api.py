@@ -62,6 +62,26 @@ def test_health(client: TestClient):
     assert body["token"] == "$PRIMAX"
 
 
+def test_readiness_checks_database(client: TestClient):
+    response = client.get("/ready")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ready"
+
+
+def test_readiness_returns_unavailable_when_database_fails(client: TestClient, monkeypatch):
+    def fail_connect():
+        from sqlalchemy.exc import SQLAlchemyError
+
+        raise SQLAlchemyError("database unavailable")
+
+    monkeypatch.setattr("app.main.engine.connect", fail_connect)
+
+    response = client.get("/ready")
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Database is unavailable"
+
+
 def test_protected_routes_require_authentication(client: TestClient):
     assert client.get("/api/v1/auth/me").status_code == 401
     assert client.get("/api/v1/library").status_code == 401
@@ -155,7 +175,7 @@ def test_script_watermarked_preview_and_download_gate(client: TestClient):
     assert "scripts/halo-nine/preview.pdf" in preview["preview_url"]
 
     # Unlicensed download must be 403
-    dl = client.get(f"/api/v1/scripts/{halo['id']}/download")
+    dl = client.get(f"/api/v1/scripts/{halo['id']}/download", headers=DEMO_HEADERS)
     assert dl.status_code == 403
 
 
@@ -316,7 +336,15 @@ def test_film_can_publish_without_trailer(client: TestClient, monkeypatch):
     assert published.json()["status"] == "published"
 
 
-def test_checkout_idempotent_primax_webhook_and_atomic_splits(client: TestClient):
+def test_checkout_idempotent_primax_webhook_and_atomic_splits(client: TestClient, monkeypatch):
+    monkeypatch.setattr("app.routers.films.is_stream_configured", lambda: True)
+    monkeypatch.setattr(
+        "app.routers.films.create_signed_playback_token",
+        lambda video_id, expires_in_seconds: (
+            f"https://stream.test/{video_id}/manifest/video.m3u8?token=test",
+            "test",
+        ),
+    )
     films = client.get("/api/v1/films").json()
     glass = next(f for f in films if f["slug"] == "glass-horizon")
 
@@ -373,7 +401,7 @@ def test_checkout_idempotent_primax_webhook_and_atomic_splits(client: TestClient
     assert wh2.json()["idempotent_replay"] is True
 
     # 3. Playback is now unlocked!
-    pb = client.get(f"/api/v1/films/{glass['id']}/playback")
+    pb = client.get(f"/api/v1/films/{glass['id']}/playback", headers=DEMO_HEADERS)
     assert pb.status_code == 200
     assert pb.json()["unlocked"] is True
 
@@ -415,7 +443,7 @@ def test_script_license_and_download_unlock(client: TestClient):
     assert wh.status_code == 200
     assert wh.json()["status"] == "paid"
 
-    dl = client.get(f"/api/v1/scripts/{halo['id']}/download")
+    dl = client.get(f"/api/v1/scripts/{halo['id']}/download", headers=DEMO_HEADERS)
     assert dl.status_code == 200
     assert "download_url" in dl.json()
 
