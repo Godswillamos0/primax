@@ -39,7 +39,7 @@ class SessionStore:
     def access_active(self, jti: str) -> bool:
         client = self._redis()
         if client is None:
-            return True
+            return False
         return client.exists(f"access:{jti}") == 1
 
     def refresh_user(self, jti: str) -> str | None:

@@ -17,6 +17,8 @@ os.environ["R2_ACCOUNT_ID"] = "test-account"
 os.environ["R2_ACCESS_KEY_ID"] = "test-access-key"
 os.environ["R2_SECRET_ACCESS_KEY"] = "test-secret-key"
 os.environ["R2_BUCKET"] = "primax"
+os.environ["AUTH_COOKIE_SECURE"] = "false"
+os.environ["AUTH_COOKIE_SAMESITE"] = "lax"
 
 from app.core.config import settings  # noqa: E402
 from app.core.database import _normalize_database_url, engine  # noqa: E402
