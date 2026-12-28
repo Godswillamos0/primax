@@ -496,6 +496,45 @@ def test_script_upload_and_publish_flow(client: TestClient, monkeypatch):
     assert published.json()["status"] == "published"
 
 
+def test_auth_refresh_rotates_and_logout_revokes(client: TestClient, monkeypatch):
+    session, _ = _register(
+        client,
+        "refresh.integration@example.test",
+        "refresh.integration",
+        "Refresh Integration",
+    )
+
+    refresh_jtis = {}
+
+    def store_refresh(jti: str, user_id: str, _ttl: int):
+        refresh_jtis[jti] = user_id
+
+    def refresh_user(jti: str):
+        return refresh_jtis.get(jti)
+
+    monkeypatch.setattr("app.routers.auth.session_store.store_refresh", store_refresh)
+    monkeypatch.setattr("app.routers.auth.session_store.refresh_user", refresh_user)
+    monkeypatch.setattr("app.routers.auth.session_store.revoke_refresh", lambda jti: refresh_jtis.pop(jti, None))
+
+    register_refresh = client.cookies.get("primax_refresh")
+    assert register_refresh
+    import jwt
+    refresh_payload = jwt.decode(
+        register_refresh,
+        settings.JWT_SECRET,
+        algorithms=[settings.JWT_ALGORITHM],
+    )
+    refresh_jtis[refresh_payload["jti"]] = session["user"]["id"]
+
+    refreshed = client.post("/api/v1/auth/refresh")
+    assert refreshed.status_code == 200
+    assert refreshed.json()["user"]["id"] == session["user"]["id"]
+
+    logged_out = client.post("/api/v1/auth/logout")
+    assert logged_out.status_code == 204
+    assert client.get("/api/v1/auth/me").status_code == 401
+
+
 def test_auth_social_bookmarks_follows_and_comments(client: TestClient):
     session, headers = _register(
         client,

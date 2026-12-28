@@ -32,6 +32,10 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://primax:primax_dev_password@postgres:5432/primax}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       JWT_SECRET: change-me-in-production
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-15}
+      REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-30}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      AUTH_COOKIE_SAMESITE: ${AUTH_COOKIE_SAMESITE:-lax}
       SEASON_THEME: christmas
       R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-demo-r2-account}
       R2_ENDPOINT_URL: ${R2_ENDPOINT_URL:-}

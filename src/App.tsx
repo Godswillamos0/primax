@@ -4,6 +4,7 @@ import { Check } from 'lucide-react';
 import { useLocation, useNavigate as useRouterNavigate } from 'react-router-dom';
 import {
   api,
+  ApiError,
   type DashboardData,
   type GiftOrderDto,
 } from './lib/api';
@@ -153,9 +154,13 @@ export function App() {
         }
       } catch (reason) {
         if (!active) return;
-        if (api.hasSession()) api.logout();
+        if (!(reason instanceof ApiError) || reason.status !== 401) {
+          void api.logout();
+        }
         setUser(EMPTY_USER);
-        setError(messageFrom(reason));
+        if (!(reason instanceof ApiError) || reason.status !== 401) {
+          setError(messageFrom(reason));
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -360,7 +365,7 @@ export function App() {
   };
 
   const signOut = () => {
-    api.logout();
+    void api.logout();
     setUser(EMPTY_USER);
     setSavedFilmIds([]);
     setUnlockedFilmIds([]);
