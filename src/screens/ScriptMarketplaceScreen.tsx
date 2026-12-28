@@ -50,8 +50,8 @@ export function ScriptMarketplaceScreen({
     return scripts.filter((s) => {
       if (selectedGenres.length && !selectedGenres.includes(s.genre)) return false;
       if (selectedFormats.length && !selectedFormats.includes(s.format)) return false;
-      if (s.pageCount > maxPages) return false;
-      if (s.nonExclusivePrice > maxPrice) return false;
+      if (maxPages < 120 && s.pageCount > maxPages) return false;
+      if (maxPrice < 500 && s.nonExclusivePrice > maxPrice) return false;
       if (onlyProductionReady && !s.productionReady) return false;
       if (licenseType === 'corev' && !s.coRevenueShare) return false;
       if (licenseType === 'exclusive' && s.exclusiveSold) return false;
@@ -97,7 +97,7 @@ export function ScriptMarketplaceScreen({
       <div>
         <p className="mb-2 flex justify-between text-sm">
           <span className="font-semibold">Max Page Count</span>
-          <span className="text-muted-foreground">{maxPages} pp</span>
+          <span className="text-muted-foreground">{maxPages < 120 ? `${maxPages} pp` : 'Any length'}</span>
         </p>
         <Slider aria-label="Maximum pages" min={5} max={120} value={[maxPages]} onValueChange={([v]) => setMaxPages(v)} />
       </div>
@@ -105,7 +105,7 @@ export function ScriptMarketplaceScreen({
       <div>
         <p className="mb-2 flex justify-between text-sm">
           <span className="font-semibold">Price Range</span>
-          <span className="text-muted-foreground">Up to ${maxPrice}</span>
+          <span className="text-muted-foreground">{maxPrice < 500 ? `Up to $${maxPrice}` : 'Any price'}</span>
         </p>
         <Slider
           aria-label="Maximum price"

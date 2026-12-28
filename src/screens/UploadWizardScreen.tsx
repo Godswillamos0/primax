@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
 import { Field, Input, NativeSelect, Textarea } from '@/components/ui/input';
+import { shrinkImage, uploadFile } from '@/lib/uploads';
 import { money } from '@/lib/utils';
 import type { Film, ScriptItem } from '@/types';
 
@@ -26,38 +27,6 @@ const UPLOAD_FIELDS: Array<{ key: UploadKey; label: string; accept: string }> = 
   { key: 'thumbnail', label: 'Thumbnail', accept: 'image/*' },
   { key: 'poster', label: 'Poster', accept: 'image/*' },
 ];
-
-function uploadFile(
-  url: string,
-  file: File,
-  label: string,
-  onProgress: (loaded: number, total: number) => void,
-) {
-  return new Promise<void>((resolve, reject) => {
-    const request = new XMLHttpRequest();
-    request.open('PUT', url);
-    request.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
-    request.upload.addEventListener('progress', (event) => {
-      onProgress(event.loaded, event.lengthComputable ? event.total : file.size);
-    });
-    request.addEventListener('load', () => {
-      if (request.status >= 200 && request.status < 300) {
-        resolve();
-      } else {
-        reject(new Error(`${label} upload failed (${request.status}).`));
-      }
-    });
-    request.addEventListener('error', () => {
-      reject(new Error(
-        `${label} upload could not reach R2. Check that the bucket CORS policy allows PUT from this site with the Content-Type header. The draft remains unpublished.`,
-      ));
-    });
-    request.addEventListener('abort', () => {
-      reject(new Error(`${label} upload was interrupted. The draft remains unpublished.`));
-    });
-    request.send(file);
-  });
-}
 
 function parseRuntime(value: string) {
   const parts = value.split(':').map(Number);
@@ -170,8 +139,10 @@ export function UploadWizardScreen({
       setUploadProgress(initialProgress);
 
       const uploadResults = await Promise.allSettled(selectedUploads.map(async ({ key, label }) => {
-        const file = files[key];
-        if (!file) return;
+        const original = files[key];
+        if (!original) return;
+        // Pictures are shown at poster and banner size, so large originals only slow pages down.
+        const file = key === 'thumbnail' || key === 'poster' ? await shrinkImage(original, 1920, 1920) : original;
         const onProgress = (loaded: number, total: number) => {
           setUploadProgress((current) => ({ ...current, [key]: { loaded, total } }));
         };

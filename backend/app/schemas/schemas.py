@@ -1,18 +1,13 @@
 from datetime import datetime
 from decimal import Decimal
+import re
 from typing import List, Literal, Optional
 import uuid
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 from app.core.config import settings
-from app.services.storage_r2 import create_presigned_download_url
-
-
-def _film_image_url(object_key: str) -> str:
-    if settings.R2_ACCESS_KEY_ID and settings.R2_SECRET_ACCESS_KEY:
-        return create_presigned_download_url(object_key, expires_in=3600)
-    return f"{settings.R2_PUBLIC_BASE_URL.rstrip('/')}/{object_key.lstrip('/')}"
+from app.services.storage_r2 import public_image_url, resolve_stored_image
 
 
 class CreatorSummary(BaseModel):
@@ -26,6 +21,92 @@ class CreatorSummary(BaseModel):
     banner_url: Optional[str] = None
     is_verified: bool
     payout_provider: Optional[str] = None
+
+    @field_validator("avatar_url", "banner_url", mode="before")
+    @classmethod
+    def _image_link(cls, value: Optional[str]) -> Optional[str]:
+        return resolve_stored_image(value)
+
+
+class CreatorOut(CreatorSummary):
+    """Public creator page: the summary plus the details creators fill in themselves."""
+
+    location: str = ""
+    website: str = ""
+    x_handle: str = ""
+    instagram_handle: str = ""
+    specialties: List[str] = Field(default_factory=list)
+
+
+class MyProfileOut(CreatorOut):
+    email: str
+    role: str
+
+
+class ProfileUpdate(BaseModel):
+    """Only the fields that are sent are changed."""
+
+    display_name: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    username: Optional[str] = Field(default=None, min_length=3, max_length=32, pattern=r"^[a-zA-Z0-9_.-]+$")
+    bio: Optional[str] = Field(default=None, max_length=600)
+    location: Optional[str] = Field(default=None, max_length=80)
+    website: Optional[str] = Field(default=None, max_length=200)
+    x_handle: Optional[str] = Field(default=None, max_length=40)
+    instagram_handle: Optional[str] = Field(default=None, max_length=40)
+    specialties: Optional[List[str]] = Field(default=None, max_length=8)
+    # Keys returned by /me/profile/image-upload. An empty string removes the image.
+    avatar_key: Optional[str] = Field(default=None, max_length=300)
+    banner_key: Optional[str] = Field(default=None, max_length=300)
+    role: Optional[Literal["creator"]] = None
+
+    @field_validator("display_name", "bio", "location", "website", mode="before")
+    @classmethod
+    def _trim(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("website")
+    @classmethod
+    def _website(cls, value: Optional[str]) -> Optional[str]:
+        if not value:
+            return value
+        if "://" not in value:
+            value = f"https://{value}"
+        if not re.fullmatch(r"https?://[^\s/@:]+\.[^\s/@:]+(:\d+)?(/\S*)?", value, flags=re.IGNORECASE):
+            raise ValueError("Enter a web address such as studio.com")
+        return value
+
+    @field_validator("x_handle", "instagram_handle", mode="before")
+    @classmethod
+    def _handle(cls, value):
+        """Accepts @name, name or a pasted profile link, and stores the name."""
+        if not isinstance(value, str):
+            return value
+        name = value.strip()
+        name = re.sub(r"^(https?://)?(www\.)?(x|twitter|instagram)\.com/", "", name, flags=re.IGNORECASE)
+        name = re.split(r"[/?#]", name)[0].lstrip("@")
+        if name and not re.fullmatch(r"[A-Za-z0-9_.]{1,30}", name):
+            raise ValueError("Enter a handle such as @studio")
+        return name
+
+    @field_validator("specialties")
+    @classmethod
+    def _specialties(cls, value: Optional[List[str]]) -> Optional[List[str]]:
+        if value is None:
+            return value
+        cleaned = list(dict.fromkeys(item.strip() for item in value if item.strip()))
+        if any(len(item) > 40 for item in cleaned):
+            raise ValueError("Keep each specialty under 40 characters")
+        return cleaned
+
+
+class ProfileImageUploadIn(BaseModel):
+    kind: Literal["avatar", "banner"]
+    content_type: Literal["image/jpeg", "image/png", "image/webp"]
+
+
+class ProfileImageUploadOut(BaseModel):
+    key: str
+    upload_url: str
 
 
 class FilmOut(BaseModel):
@@ -56,14 +137,14 @@ class FilmOut(BaseModel):
     @computed_field
     @property
     def thumbnail_url(self) -> str:
-        return _film_image_url(self.thumbnail_r2_key)
+        return public_image_url(self.thumbnail_r2_key)
 
     @computed_field
     @property
     def poster_url(self) -> Optional[str]:
         if not self.poster_r2_key:
             return None
-        return _film_image_url(self.poster_r2_key)
+        return public_image_url(self.poster_r2_key)
 
 
 class FilmCreate(BaseModel):
@@ -78,6 +159,18 @@ class FilmCreate(BaseModel):
     pack_price_cents: Optional[int] = Field(default=None, ge=0)
     thumbnail_r2_key: Optional[str] = None
     poster_r2_key: Optional[str] = None
+
+
+class FilmUpdate(BaseModel):
+    """Only the fields that are sent are changed. Prices apply to future sales."""
+
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    synopsis: Optional[str] = Field(default=None, min_length=1)
+    genre: Optional[str] = Field(default=None, min_length=1)
+    tools_used: Optional[List[str]] = None
+    price_cents: Optional[int] = Field(default=None, ge=0)
+    # Hides a published film from the catalog, or brings it back.
+    status: Optional[Literal["published", "archived"]] = None
 
 
 class FilmUploadUrlsOut(BaseModel):
@@ -139,6 +232,24 @@ class ScriptCreate(BaseModel):
     exclusive_price_cents: Optional[int] = Field(default=None, ge=0)
     allow_rev_share: bool = False
     default_rev_share_pct: Decimal = Field(default=Decimal("0.00"), ge=0, le=90)
+
+
+class ScriptUpdate(BaseModel):
+    """Only the fields that are sent are changed. Prices apply to future licenses."""
+
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    logline: Optional[str] = Field(default=None, min_length=1)
+    genre: Optional[str] = Field(default=None, min_length=1)
+    format: Optional[Literal["short", "feature", "pilot", "spec"]] = None
+    # Counted from the PDF, so it can only change while the script is a draft.
+    page_count: Optional[int] = Field(default=None, gt=0)
+    production_ready: Optional[bool] = None
+    price_cents: Optional[int] = Field(default=None, ge=0)
+    # Send null to stop offering exclusive rights.
+    exclusive_price_cents: Optional[int] = Field(default=None, ge=0)
+    allow_rev_share: Optional[bool] = None
+    default_rev_share_pct: Optional[Decimal] = Field(default=None, ge=0, le=90)
+    status: Optional[Literal["published", "archived"]] = None
 
 
 class ScriptUploadUrlsOut(BaseModel):
@@ -246,6 +357,11 @@ class AuthUserOut(BaseModel):
     display_name: str
     role: str
     avatar_url: Optional[str] = None
+
+    @field_validator("avatar_url", mode="before")
+    @classmethod
+    def _image_link(cls, value: Optional[str]) -> Optional[str]:
+        return resolve_stored_image(value)
 
 
 class AuthSessionOut(BaseModel):

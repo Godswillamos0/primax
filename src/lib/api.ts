@@ -1,9 +1,11 @@
-import { Upload } from 'tus-js-client';
+import { readCatalog, stableImage, writeCatalog } from '@/lib/catalogCache';
 import type {
   Creator,
   Film,
   FilmComment,
+  MyProfile,
   NotificationItem,
+  PublishStatus,
   ScriptItem,
   TransactionRecord,
   UserState,
@@ -30,9 +32,10 @@ interface ApiValidationIssue {
   msg?: string;
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+/** Public reads go out without the sign-in header, which saves the browser a permission request each time. */
+async function request<T>(path: string, init: RequestInit = {}, signed = true): Promise<T> {
   const headers = new Headers(init.headers);
-  const token = localStorage.getItem(TOKEN_KEY);
+  const token = signed ? localStorage.getItem(TOKEN_KEY) : null;
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json');
 
@@ -68,6 +71,16 @@ interface CreatorDto {
   avatar_url: string | null;
   banner_url: string | null;
   is_verified: boolean;
+  location?: string;
+  website?: string;
+  x_handle?: string;
+  instagram_handle?: string;
+  specialties?: string[];
+}
+
+interface ProfileDto extends CreatorDto {
+  email: string;
+  role: string;
 }
 
 interface FilmDto {
@@ -85,6 +98,7 @@ interface FilmDto {
   price_cents: number;
   pack_price_cents: number | null;
   is_featured: boolean;
+  status?: string;
   published_at: string | null;
   creator: CreatorDto | null;
 }
@@ -191,6 +205,48 @@ export interface GiftOrderDto {
   created_at: string;
 }
 
+interface ScriptUploadUrlsDto {
+  script: ScriptDto;
+  upload_urls: Record<'preview' | 'full_pdf', string>;
+}
+
+export interface ScriptInput {
+  title: string;
+  logline: string;
+  genre: string;
+  format: ScriptDto['format'];
+  page_count: number;
+  production_ready: boolean;
+  price_cents: number;
+  exclusive_price_cents: number | null;
+  allow_rev_share: boolean;
+  default_rev_share_pct: number;
+}
+
+/** Fields left out are not changed. */
+export type ScriptChanges = Partial<ScriptInput> & { status?: 'published' | 'archived' };
+export interface FilmChanges {
+  title?: string;
+  synopsis?: string;
+  genre?: string;
+  tools_used?: string[];
+  price_cents?: number;
+  status?: 'published' | 'archived';
+}
+export interface ProfileChanges {
+  display_name?: string;
+  username?: string;
+  bio?: string;
+  location?: string;
+  website?: string;
+  x_handle?: string;
+  instagram_handle?: string;
+  specialties?: string[];
+  avatar_key?: string;
+  banner_key?: string;
+  role?: 'creator';
+}
+
 export interface FilmUploadUrlsDto {
   film: FilmDto;
   upload_urls: Record<string, string>;
@@ -225,15 +281,19 @@ function mapCreator(dto: CreatorDto): Creator {
     id: dto.id,
     name: dto.display_name,
     handle: `@${dto.username}`,
-    avatar: dto.avatar_url || initials(dto.display_name),
-    banner: dto.banner_url || '',
+    avatar: stableImage(dto.avatar_url) || initials(dto.display_name),
+    banner: stableImage(dto.banner_url) || '',
     verified: dto.is_verified,
-    roles: [],
+    roles: dto.specialties || [],
     bio: dto.bio || '',
-    location: '',
+    location: dto.location || '',
     followers: 0,
     totalViews: '',
-    socials: {},
+    socials: {
+      website: dto.website || undefined,
+      x: dto.x_handle || undefined,
+      instagram: dto.instagram_handle || undefined,
+    },
     joined: '',
     tools: [],
   };
@@ -262,7 +322,8 @@ export function mapFilm(dto: FilmDto, comments: FilmComment[] = []): Film {
     year: dto.published_at ? new Date(dto.published_at).getFullYear() : 0,
     price: dto.price_cents / 100,
     packPrice: dto.pack_price_cents === null ? 0 : dto.pack_price_cents / 100,
-    thumbnail: dto.poster_url || dto.thumbnail_url,
+    thumbnail: stableImage(dto.poster_url || dto.thumbnail_url),
+    status: mapStatus(dto.status),
     featured: dto.is_featured,
     scriptId: dto.source_script_id || undefined,
     tools: dto.tools_used || [],
@@ -272,6 +333,10 @@ export function mapFilm(dto: FilmDto, comments: FilmComment[] = []): Film {
     rating: '',
     comments,
   };
+}
+
+function mapStatus(status: string | undefined): PublishStatus {
+  return status === 'archived' ? 'hidden' : !status || status === 'published' ? 'live' : 'draft';
 }
 
 function mapScriptFormat(format: ScriptDto['format']) {
@@ -292,7 +357,9 @@ function mapScript(dto: ScriptDto): ScriptItem {
     nonExclusivePrice: dto.price_cents / 100,
     exclusivePrice: (dto.exclusive_price_cents || 0) / 100,
     coRevenueShare: dto.allow_rev_share,
-    coRevenuePercent: dto.default_rev_share_pct,
+    coRevenuePercent: Number(dto.default_rev_share_pct),
+    formatId: dto.format,
+    status: mapStatus(dto.status),
     productionReady: dto.production_ready,
     exclusiveSold: dto.is_exclusively_sold,
     characterBios: [],
@@ -313,23 +380,38 @@ function mapUser(dto: AuthUserDto): UserState {
     handle: `@${dto.username}`,
     email: dto.email,
     ip: '',
-    avatar: dto.avatar_url || initials(dto.display_name),
+    avatar: stableImage(dto.avatar_url) || initials(dto.display_name),
+    role: dto.role,
     onboardingGoal: dto.role === 'creator' ? 'Launch AI Movies' : 'Watch Films',
   };
 }
 
+function mapProfile(dto: ProfileDto): MyProfile {
+  return { ...mapCreator(dto), email: dto.email, role: dto.role };
+}
+
+/** One of the public lists: `cached` is instant and may be old, `load` asks the API and refreshes the copy. */
+function catalog<Dto, Item>(key: 'films' | 'scripts' | 'creators', map: (dto: Dto) => Item) {
+  return {
+    cached: (): Item[] | null => readCatalog<Dto>(key)?.map(map) ?? null,
+    load: async (): Promise<Item[]> => {
+      const rows = await request<Dto[]>(`/${key}`, {}, false);
+      const items = rows.map(map);
+      writeCatalog(key, rows);
+      return items;
+    },
+  };
+}
+
+export const catalogs = {
+  films: catalog<FilmDto, Film>('films', (film) => mapFilm(film)),
+  scripts: catalog<ScriptDto, ScriptItem>('scripts', mapScript),
+  creators: catalog<CreatorDto, Creator>('creators', mapCreator),
+};
+
 export const api = {
   hasSession() {
     return Boolean(localStorage.getItem(TOKEN_KEY));
-  },
-  async getFilms() {
-    return (await request<FilmDto[]>('/films')).map((film) => mapFilm(film));
-  },
-  async getScripts() {
-    return (await request<ScriptDto[]>('/scripts')).map(mapScript);
-  },
-  async getCreators() {
-    return (await request<CreatorDto[]>('/creators')).map(mapCreator);
   },
   async getCurrentUser() {
     return mapUser(await request<AuthUserDto>('/auth/me'));
@@ -372,7 +454,7 @@ export const api = {
     return request<void>(`/creators/${creatorId}/follow`, { method: following ? 'PUT' : 'DELETE' });
   },
   async getComments(filmId: string) {
-    const rows = await request<FilmCommentDto[]>(`/films/${filmId}/comments`);
+    const rows = await request<FilmCommentDto[]>(`/films/${filmId}/comments`, {}, false);
     return rows.map((row): FilmComment => ({
       id: row.id,
       author: row.author,
@@ -421,6 +503,9 @@ export const api = {
       unlockedFilmIds: data.unlocked_films.map((film) => film.id),
       licensedScriptIds: data.licensed_scripts.map((script) => script.id),
       productionPackIds: data.production_packs.map((film) => film.id),
+      // Bought items stay available to the buyer after the creator hides them from the catalog.
+      films: [...data.unlocked_films, ...data.production_packs].map((film) => mapFilm(film)),
+      scripts: data.licensed_scripts.map(mapScript),
     };
   },
   async getDashboard(): Promise<DashboardData> {
@@ -528,7 +613,7 @@ export const api = {
     file: File,
     onProgress: (loaded: number, total: number) => void,
   ) {
-    return new Promise<void>((resolve, reject) => {
+    return import('tus-js-client').then(({ Upload }) => new Promise<void>((resolve, reject) => {
       const endpoint = `${API_BASE}/films/${filmId}/stream-upload/${asset}`;
       const token = localStorage.getItem(TOKEN_KEY);
       const upload = new Upload(file, {
@@ -550,11 +635,46 @@ export const api = {
         onSuccess: () => resolve(),
       });
       upload.start();
+    }));
+  },
+  async getMyFilms() {
+    return (await request<FilmDto[]>('/me/films')).map((film) => mapFilm(film));
+  },
+  async getMyScripts() {
+    return (await request<ScriptDto[]>('/me/scripts')).map(mapScript);
+  },
+  async updateFilm(filmId: string, changes: FilmChanges) {
+    return mapFilm(await request<FilmDto>(`/films/${filmId}`, { method: 'PATCH', body: JSON.stringify(changes) }));
+  },
+  async updateScript(scriptId: string, changes: ScriptChanges) {
+    return mapScript(await request<ScriptDto>(`/scripts/${scriptId}`, { method: 'PATCH', body: JSON.stringify(changes) }));
+  },
+  createScript(input: ScriptInput) {
+    return request<ScriptUploadUrlsDto>('/scripts', { method: 'POST', body: JSON.stringify(input) });
+  },
+  renewScriptUploads(scriptId: string) {
+    return request<ScriptUploadUrlsDto>(`/scripts/${scriptId}/upload-urls`, { method: 'POST' });
+  },
+  async publishScript(scriptId: string) {
+    return mapScript(await request<ScriptDto>(`/scripts/${scriptId}/publish`, { method: 'POST' }));
+  },
+  async getProfile() {
+    return mapProfile(await request<ProfileDto>('/me/profile'));
+  },
+  async updateProfile(changes: ProfileChanges) {
+    return mapProfile(await request<ProfileDto>('/me/profile', { method: 'PATCH', body: JSON.stringify(changes) }));
+  },
+  createProfileImageUpload(kind: 'avatar' | 'banner', contentType: string) {
+    return request<{ key: string; upload_url: string }>('/me/profile/image-upload', {
+      method: 'POST',
+      body: JSON.stringify({ kind, content_type: contentType }),
     });
   },
   getScriptPreview(scriptId: string) {
     return request<{ preview_url: string; expires_in_seconds: number }>(
-      `/scripts/${scriptId}/preview`
+      `/scripts/${scriptId}/preview`,
+      {},
+      false,
     );
   },
   downloadScript(scriptId: string) {

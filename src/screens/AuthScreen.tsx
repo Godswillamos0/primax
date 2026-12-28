@@ -118,7 +118,7 @@ export function AuthScreen({ films, onAuthComplete, onCancel }: AuthScreenProps)
                   <Input required minLength={1} maxLength={80} value={displayName} onChange={(e) => setDisplayName(e.target.value)} className="h-12" />
                 </Field>
                 <Field label="Username" hint="Letters, numbers, dots, underscores, or hyphens.">
-                  <Input required minLength={3} maxLength={32} pattern="[A-Za-z0-9_.-]+" value={username} onChange={(e) => setUsername(e.target.value)} className="h-12" />
+                  <Input required minLength={3} maxLength={32} pattern="[A-Za-z0-9_.\-]+" value={username} onChange={(e) => setUsername(e.target.value)} className="h-12" />
                 </Field>
               </>
             )}

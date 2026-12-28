@@ -60,6 +60,7 @@ export function ScriptDetailScreen({
       title: 'Non-Exclusive License',
       price: script.nonExclusivePrice,
       note: 'License this screenplay while it remains available to other creators.',
+      disabled: script.exclusiveSold,
     },
     ...(script.exclusivePrice > 0
       ? [{

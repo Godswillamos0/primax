@@ -2,11 +2,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.core.database import Base, SessionLocal, engine
-from app.routers import auth, checkout, creators, films, scripts, social, webhooks
+from app.routers import auth, checkout, creators, films, scripts, social, studio, webhooks
 from app.seed import seed_initial_data
 from app.services.storage_r2 import R2NotConfiguredError
 
@@ -32,12 +33,15 @@ async def r2_not_configured_handler(_request: Request, error: R2NotConfiguredErr
     return JSONResponse(status_code=503, content={"detail": str(error)})
 
 
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in settings.CORS_ORIGINS.split(",") if origin.strip()],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Lets browsers skip the extra permission request before each signed-in call.
+    max_age=7200,
     expose_headers=["Location", "Tus-Resumable", "Upload-Offset", "stream-media-id"],
 )
 
@@ -56,6 +60,7 @@ app.include_router(films.router, prefix=settings.API_V1_PREFIX)
 app.include_router(scripts.router, prefix=settings.API_V1_PREFIX)
 app.include_router(creators.router, prefix=settings.API_V1_PREFIX)
 app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
+app.include_router(studio.router, prefix=settings.API_V1_PREFIX)
 app.include_router(social.router, prefix=settings.API_V1_PREFIX)
 app.include_router(checkout.router, prefix=settings.API_V1_PREFIX)
 app.include_router(webhooks.router, prefix=settings.API_V1_PREFIX)

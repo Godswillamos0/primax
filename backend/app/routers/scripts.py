@@ -13,6 +13,7 @@ from app.schemas.schemas import (
     ScriptDownloadOut,
     ScriptOut,
     ScriptPreviewOut,
+    ScriptUpdate,
     ScriptUploadUrlsOut,
 )
 from app.services.storage_r2 import (
@@ -148,6 +149,57 @@ def create_script(
     return ScriptUploadUrlsOut(
         script=script,
         upload_urls=upload_urls,
+    )
+
+
+def _own_script(db: Session, script_id: uuid.UUID, user: User) -> Script:
+    script = db.get(Script, script_id)
+    if not script:
+        raise HTTPException(status_code=404, detail="Script not found")
+    if script.writer_id != user.id and user.role != "admin":
+        raise HTTPException(status_code=403, detail="Only the writer can edit this script")
+    return script
+
+
+@router.patch("/{script_id}", response_model=ScriptOut)
+def update_script(
+    script_id: uuid.UUID,
+    payload: ScriptUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    script = _own_script(db, script_id, current_user)
+    sent = payload.model_dump(exclude_unset=True)
+    # Null is meaningful for the exclusive price only: it stops offering exclusive rights.
+    changes = {k: v for k, v in sent.items() if v is not None or k == "exclusive_price_cents"}
+
+    if "status" in changes and script.status not in ("published", "archived"):
+        raise HTTPException(status_code=409, detail="Launch this script before changing its visibility")
+    if "page_count" in changes and script.status != "draft":
+        raise HTTPException(status_code=409, detail="The page count is fixed once a script is live")
+    for field, value in changes.items():
+        setattr(script, field, value)
+    db.commit()
+    db.refresh(script)
+    return script
+
+
+@router.post("/{script_id}/upload-urls", response_model=ScriptUploadUrlsOut)
+def renew_script_upload_urls(
+    script_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Fresh upload links, so an interrupted launch can continue with the same draft."""
+    script = _own_script(db, script_id, current_user)
+    if script.status != "draft":
+        raise HTTPException(status_code=409, detail="Only draft scripts can receive uploads")
+    return ScriptUploadUrlsOut(
+        script=script,
+        upload_urls={
+            "preview": create_presigned_upload_url(script.preview_r2_key),
+            "full_pdf": create_presigned_upload_url(script.full_pdf_r2_key),
+        },
     )
 
 

@@ -13,6 +13,7 @@ from app.models.models import Film, GiftOrder, Purchase, Script, ScriptLicense, 
 from app.schemas.schemas import (
     FilmCreate,
     FilmOut,
+    FilmUpdate,
     FilmUploadUrlsOut,
     MediaDownloadOut,
     PlaybackTokenOut,
@@ -92,10 +93,11 @@ def get_film_playback_token(
     current_user: Optional[User] = Depends(get_optional_user),
 ):
     film = db.get(Film, film_id)
-    if not film or film.status != "published":
+    if not film or film.status not in ("published", "archived"):
         raise HTTPException(status_code=404, detail="Film not found")
 
-    unlocked = film.price_cents == 0
+    # A hidden film still plays for people who bought it, and for nobody else.
+    unlocked = film.price_cents == 0 and film.status == "published"
     if not unlocked and current_user:
         paid_purchase = (
             db.query(Purchase)
@@ -118,6 +120,8 @@ def get_film_playback_token(
         )
         unlocked = paid_purchase is not None or gifted_unlock is not None
 
+    if not unlocked and film.status == "archived":
+        raise HTTPException(status_code=404, detail="Film not found")
     if not unlocked:
         raise HTTPException(status_code=402, detail="Film unlock required to stream full runtime")
 
@@ -272,6 +276,29 @@ def create_draft_film(
         film=film,
         upload_urls=upload_urls,
     )
+
+
+@router.patch("/{film_id}", response_model=FilmOut)
+def update_film(
+    film_id: uuid.UUID,
+    payload: FilmUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    film = db.get(Film, film_id)
+    if not film:
+        raise HTTPException(status_code=404, detail="Film not found")
+    if film.creator_id != current_user.id and current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Only the creator can edit this film")
+
+    changes = payload.model_dump(exclude_unset=True, exclude_none=True)
+    if "status" in changes and film.status not in ("published", "archived"):
+        raise HTTPException(status_code=409, detail="Launch this film before changing its visibility")
+    for field, value in changes.items():
+        setattr(film, field, value)
+    db.commit()
+    db.refresh(film)
+    return film
 
 
 @router.post("/{film_id}/stream-upload/{asset}", status_code=201)

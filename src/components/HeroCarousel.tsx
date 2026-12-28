@@ -31,7 +31,8 @@ export function HeroCarousel({
   const reduceMotion = useReducedMotion();
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(!reduceMotion);
-  const film = films[index];
+  // The list can get shorter when the catalog refreshes.
+  const film = films[index % films.length];
   const saved = savedFilmIds.includes(film.id);
 
   const watchLabel =
@@ -44,6 +45,16 @@ export function HeroCarousel({
     const id = window.setTimeout(() => setIndex((i) => (i + 1) % films.length), SLIDE_MS);
     return () => window.clearTimeout(id);
   }, [index, playing, films.length]);
+
+  // Fetch the next picture early, so slides change without a blank moment.
+  const nextImage = films[(index + 1) % films.length].thumbnail;
+  useEffect(() => {
+    if (!nextImage) return;
+    const id = window.setTimeout(() => {
+      new Image().src = nextImage;
+    }, 2500);
+    return () => window.clearTimeout(id);
+  }, [nextImage]);
 
   return (
     <section
@@ -60,15 +71,16 @@ export function HeroCarousel({
           exit={{ opacity: 0 }}
           transition={{ duration: 1 }}
         >
-          <motion.img
+          {film.thumbnail && <motion.img
             src={film.thumbnail}
             alt=""
+            fetchPriority="high"
             className="size-full object-cover"
             style={{ objectPosition: `${film.posterFocus ?? '50%'} 30%` }}
             initial={{ scale: reduceMotion ? 1 : 1.12 }}
             animate={{ scale: 1 }}
             transition={{ duration: SLIDE_MS / 1000 + 1, ease: 'linear' }}
-          />
+          />}
         </motion.div>
       </AnimatePresence>
       <div className="absolute inset-0 bg-gradient-to-t from-background via-background/50 to-background/30 lg:bg-gradient-to-r lg:from-background/90 lg:via-background/45 lg:to-transparent" />

@@ -41,6 +41,12 @@ export function resolveRoute(
   if (segments.length === 1 && (segments[0] === 'auth' || segments[0] === 'login')) {
     return { screen: 'auth' };
   }
+  if (segments.length === 2 && segments[0] === 'scripts' && segments[1] === 'new') {
+    return { screen: 'script-wizard' };
+  }
+  if (segments.length === 2 && segments[0] === 'profile' && segments[1] === 'edit') {
+    return { screen: 'profile-edit' };
+  }
   if (segments.length === 2 && segments[0] === 'films' && segments[1] === 'new') {
     return { screen: 'wizard' };
   }
@@ -93,6 +99,10 @@ export function pathForScreen(
       return '/dashboard';
     case 'wizard':
       return '/films/new';
+    case 'script-wizard':
+      return options?.scriptId ? `/scripts/new?draft=${encodeURIComponent(options.scriptId)}` : '/scripts/new';
+    case 'profile-edit':
+      return '/profile/edit';
     case 'library':
       return '/library';
     case 'auth':

@@ -46,7 +46,7 @@ def create_checkout_session(
         if not payload.film_id:
             raise HTTPException(status_code=400, detail="film_id is required for film/pack purchases")
         film = db.get(Film, payload.film_id)
-        if not film:
+        if not film or film.status != "published":
             raise HTTPException(status_code=404, detail="Film not found")
         gross_cents = (
             film.pack_price_cents if payload.item_type == "pack" and film.pack_price_cents is not None else film.price_cents
@@ -55,11 +55,11 @@ def create_checkout_session(
         if not payload.script_id:
             raise HTTPException(status_code=400, detail="script_id is required for script licensing")
         script = db.get(Script, payload.script_id)
-        if not script:
+        if not script or script.status != "published":
             raise HTTPException(status_code=404, detail="Script not found")
+        if script.is_exclusively_sold:
+            raise HTTPException(status_code=409, detail="Exclusive rights already sold")
         if payload.item_type == "script_exclusive":
-            if script.is_exclusively_sold:
-                raise HTTPException(status_code=409, detail="Exclusive rights already sold")
             if script.exclusive_price_cents is None:
                 raise HTTPException(status_code=400, detail="Exclusive licensing not enabled for this script")
             gross_cents = script.exclusive_price_cents
@@ -141,13 +141,12 @@ def get_my_library(
     }
     film_ids.update(redeemed_gift_ids)
 
+    # Free films are open to everyone once published. Purchases stay even if the film is hidden later.
     unlocked_films = (
         db.query(Film)
         .options(joinedload(Film.creator))
-        .filter((Film.id.in_(film_ids)) | (Film.price_cents == 0))
+        .filter((Film.id.in_(film_ids)) | ((Film.price_cents == 0) & (Film.status == "published")))
         .all()
-        if film_ids
-        else db.query(Film).options(joinedload(Film.creator)).filter(Film.price_cents == 0).all()
     )
     production_packs = (
         db.query(Film).options(joinedload(Film.creator)).filter(Film.id.in_(pack_ids)).all()

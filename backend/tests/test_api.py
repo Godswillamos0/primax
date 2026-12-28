@@ -97,18 +97,18 @@ def test_films_list_and_playback_gate(client: TestClient, monkeypatch):
 
 def test_film_image_urls_are_signed_for_r2(client: TestClient, monkeypatch):
     monkeypatch.setattr(
-        "app.schemas.schemas.create_presigned_download_url",
-        lambda key, expires_in: f"https://r2.test/{key}?expires={expires_in}",
+        "app.schemas.schemas.public_image_url",
+        lambda key: f"https://r2.test/{key}?signed",
     )
 
     films = client.get("/api/v1/films").json()
     film = next(row for row in films if row["slug"] == "glass-horizon")
 
     assert film["poster_url"] == (
-        f"https://r2.test/{film['poster_r2_key']}?expires=3600"
+        f"https://r2.test/{film['poster_r2_key']}?signed"
     )
     assert film["thumbnail_url"] == (
-        f"https://r2.test/{film['thumbnail_r2_key']}?expires=3600"
+        f"https://r2.test/{film['thumbnail_r2_key']}?signed"
     )
 
 
@@ -591,3 +591,184 @@ def test_gift_requires_payment_and_recipient_redemption(client: TestClient, monk
     assert film["id"] in {row["id"] for row in library.json()["unlocked_films"]}
     playback = client.get(f"/api/v1/films/{film['id']}/playback", headers=recipient_headers)
     assert playback.status_code == 200
+
+
+def test_image_links_are_reused_so_browsers_can_cache_them(client: TestClient):
+    first = client.get("/api/v1/films").json()[0]["thumbnail_url"]
+    second = client.get("/api/v1/films").json()[0]["thumbnail_url"]
+    assert "X-Amz-Signature=" in first
+    assert first == second
+
+
+def test_creator_edits_profile(client: TestClient, monkeypatch):
+    session, headers = _register(client, "edit@example.test", "edit.me", "Edit Me")
+    user_id = session["user"]["id"]
+    assert client.get("/api/v1/me/profile").status_code == 401
+    assert "edit.me" not in [c["username"] for c in client.get("/api/v1/creators").json()]
+
+    saved = client.patch(
+        "/api/v1/me/profile",
+        headers=headers,
+        json={
+            "display_name": "  Studio Edit ",
+            "username": "Studio.Edit",
+            "bio": "Director",
+            "location": "Lagos",
+            "website": "studio.com",
+            "x_handle": "https://x.com/studio_edit?s=20",
+            "instagram_handle": "@studio.edit",
+            "specialties": ["Director", "Director", " Editor "],
+            "role": "creator",
+        },
+    )
+    assert saved.status_code == 200
+    body = saved.json()
+    assert body["display_name"] == "Studio Edit"
+    assert body["username"] == "studio.edit"
+    assert body["website"] == "https://studio.com"
+    assert body["x_handle"] == "studio_edit"
+    assert body["instagram_handle"] == "studio.edit"
+    assert body["specialties"] == ["Director", "Editor"]
+    assert body["role"] == "creator"
+
+    public = client.get("/api/v1/creators/studio.edit").json()
+    assert public["location"] == "Lagos"
+    assert "email" not in public
+
+    # Fields that are not sent stay as they were, and can be cleared
+    partial = client.patch("/api/v1/me/profile", headers=headers, json={"location": ""}).json()
+    assert partial["location"] == ""
+    assert partial["bio"] == "Director"
+
+    assert client.patch("/api/v1/me/profile", headers=headers, json={"username": "maya.chen"}).status_code == 409
+    for bad in ({"website": "javascript:alert(1)"}, {"x_handle": "a b"}, {"role": "admin"}, {"display_name": "  "}):
+        assert client.patch("/api/v1/me/profile", headers=headers, json=bad).status_code == 422, bad
+
+    # Images: only this account's own uploads are accepted
+    upload = client.post(
+        "/api/v1/me/profile/image-upload",
+        headers=headers,
+        json={"kind": "avatar", "content_type": "image/jpeg"},
+    ).json()
+    assert upload["key"].startswith(f"images/creators/{user_id}/avatar-")
+    monkeypatch.setattr("app.routers.studio.object_exists", lambda _key: False)
+    assert client.patch("/api/v1/me/profile", headers=headers, json={"avatar_key": upload["key"]}).status_code == 400
+    monkeypatch.setattr("app.routers.studio.object_exists", lambda _key: True)
+    foreign = {"avatar_key": "images/creators/someone-else/avatar-1.jpg"}
+    assert client.patch("/api/v1/me/profile", headers=headers, json=foreign).status_code == 403
+    with_image = client.patch("/api/v1/me/profile", headers=headers, json={"avatar_key": upload["key"]}).json()
+    assert upload["key"] in with_image["avatar_url"]
+    assert "X-Amz-Signature=" in with_image["avatar_url"]
+    assert upload["key"] in client.get("/api/v1/auth/me", headers=headers).json()["avatar_url"]
+    assert client.patch("/api/v1/me/profile", headers=headers, json={"avatar_key": ""}).json()["avatar_url"] is None
+
+
+def test_writer_edits_hides_and_resumes_scripts(client: TestClient, monkeypatch):
+    _, owner = _register(client, "own.script@example.test", "own.script", "Owner", role="creator")
+    _, other = _register(client, "other.script@example.test", "other.script", "Other", role="creator")
+    draft = client.post(
+        "/api/v1/scripts",
+        headers=owner,
+        json={
+            "title": "Draft", "logline": "One line.", "genre": "Drama", "format": "short",
+            "page_count": 8, "price_cents": 1000, "exclusive_price_cents": 9000,
+        },
+    ).json()["script"]
+    url = f"/api/v1/scripts/{draft['id']}"
+
+    assert client.patch(url, headers=other, json={"title": "Stolen"}).status_code == 403
+    assert client.post(f"{url}/upload-urls", headers=other).status_code == 403
+    assert client.patch(url, headers=owner, json={"status": "published"}).status_code == 409
+    assert client.patch(url, headers=owner, json={"page_count": 9}).json()["page_count"] == 9
+    assert set(client.post(f"{url}/upload-urls", headers=owner).json()["upload_urls"]) == {"preview", "full_pdf"}
+    assert [s["status"] for s in client.get("/api/v1/me/scripts", headers=owner).json()] == ["draft"]
+    assert client.get("/api/v1/me/scripts", headers=other).json() == []
+
+    monkeypatch.setattr("app.routers.scripts.object_exists", lambda _key: True)
+    assert client.post(f"{url}/publish", headers=owner).status_code == 200
+    assert client.post(f"{url}/upload-urls", headers=owner).status_code == 409
+    assert client.patch(url, headers=owner, json={"page_count": 99}).status_code == 409
+    edited = client.patch(url, headers=owner, json={"price_cents": 2500, "exclusive_price_cents": None}).json()
+    assert (edited["price_cents"], edited["exclusive_price_cents"], edited["title"]) == (2500, None, "Draft")
+
+    listed = lambda: draft["id"] in [s["id"] for s in client.get("/api/v1/scripts").json()]
+    buy = {"item_type": "script_non_exclusive", "script_id": draft["id"], "provider": "primax"}
+    assert listed()
+    client.patch(url, headers=owner, json={"status": "archived"})
+    assert not listed()
+    assert client.post(
+        "/api/v1/checkout/session", headers=other, json={**buy, "idempotency_key": "hidden-script"}
+    ).status_code == 404
+    client.patch(url, headers=owner, json={"status": "published"})
+    assert listed()
+
+
+def test_hidden_film_still_plays_for_buyers_only(client: TestClient, monkeypatch):
+    monkeypatch.setattr("app.routers.films.is_stream_configured", lambda: False)
+    monkeypatch.setattr("app.routers.films.object_exists", lambda _key: True)
+    _, owner = _register(client, "own.film@example.test", "own.film", "Owner", role="creator")
+    _, buyer = _register(client, "buyer@example.test", "buyer", "Buyer")
+    film = client.post(
+        "/api/v1/films",
+        headers=owner,
+        json={"title": "Paid", "synopsis": "x", "genre": "Drama", "runtime_seconds": 60, "price_cents": 500},
+    ).json()["film"]
+    url = f"/api/v1/films/{film['id']}"
+    assert client.post(f"{url}/publish", headers=owner).status_code == 200
+    ref = client.post(
+        "/api/v1/checkout/session",
+        headers=buyer,
+        json={"item_type": "film", "film_id": film["id"], "provider": "primax", "idempotency_key": "buy-hidden"},
+    ).json()["provider_ref"]
+    raw = json.dumps({"provider_ref": ref}).encode()
+    sig = hmac.new(settings.PRIMAX_WEBHOOK_SECRET.encode(), raw, hashlib.sha256).hexdigest()
+    assert client.post("/api/v1/webhooks/primax", content=raw, headers={"X-Primax-Signature": sig}).status_code == 200
+
+    assert client.patch(url, headers=buyer, json={"price_cents": 0}).status_code == 403
+    assert client.patch(url, headers=owner, json={"status": "archived", "title": "Hidden"}).json()["title"] == "Hidden"
+    assert film["id"] not in [f["id"] for f in client.get("/api/v1/films").json()]
+    assert client.get(f"{url}/playback", headers=buyer).status_code == 200
+    assert client.get(f"{url}/playback").status_code == 404
+    assert film["id"] in [f["id"] for f in client.get("/api/v1/library", headers=buyer).json()["unlocked_films"]]
+    # A free film that is hidden must not become playable by link
+    client.patch(url, headers=owner, json={"price_cents": 0})
+    assert client.get(f"{url}/playback").status_code == 404
+
+
+def test_library_does_not_show_other_peoples_drafts(client: TestClient):
+    _, writer = _register(client, "drafts@example.test", "drafts", "Drafts", role="creator")
+    _, viewer = _register(client, "viewer.lib@example.test", "viewer.lib", "Viewer")
+    film = client.post(
+        "/api/v1/films",
+        headers=writer,
+        json={"title": "Secret", "synopsis": "x", "genre": "Drama", "runtime_seconds": 60, "price_cents": 0},
+    ).json()["film"]
+    films = client.get("/api/v1/library", headers=viewer).json()["unlocked_films"]
+    assert films and film["id"] not in [f["id"] for f in films]
+
+
+def test_no_license_can_be_bought_after_exclusive_rights_sell(client: TestClient, monkeypatch):
+    monkeypatch.setattr("app.routers.scripts.object_exists", lambda _key: True)
+    _, writer = _register(client, "excl.writer@example.test", "excl.writer", "Writer", role="creator")
+    _, buyer = _register(client, "excl.buyer@example.test", "excl.buyer", "Buyer")
+    script = client.post(
+        "/api/v1/scripts",
+        headers=writer,
+        json={
+            "title": "Sole", "logline": "x", "genre": "Drama", "format": "short", "page_count": 5,
+            "price_cents": 100, "exclusive_price_cents": 9000,
+        },
+    ).json()["script"]
+    client.post(f"/api/v1/scripts/{script['id']}/publish", headers=writer)
+
+    def buy(kind: str):
+        return client.post(
+            "/api/v1/checkout/session",
+            headers=buyer,
+            json={"item_type": kind, "script_id": script["id"], "provider": "primax", "idempotency_key": f"sole-{kind}"},
+        )
+
+    raw = json.dumps({"provider_ref": buy("script_exclusive").json()["provider_ref"]}).encode()
+    sig = hmac.new(settings.PRIMAX_WEBHOOK_SECRET.encode(), raw, hashlib.sha256).hexdigest()
+    client.post("/api/v1/webhooks/primax", content=raw, headers={"X-Primax-Signature": sig})
+    assert buy("script_non_exclusive").status_code == 409
