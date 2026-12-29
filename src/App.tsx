@@ -1,5 +1,4 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { Check, CircleAlert } from 'lucide-react';
 import { useLocation, useNavigate as useRouterNavigate } from 'react-router-dom';
@@ -59,24 +58,6 @@ function mergeById<T extends { id: string }>(list: T[], extra: T[]): T[] {
   const known = new Set(list.map((item) => item.id));
   return [...list, ...extra.filter((item) => !known.has(item.id) && known.add(item.id))];
 }
-import { pathForScreen, resolveRoute } from './lib/routes';
-
-const HomeScreen = lazy(() => import('./screens/HomeScreen').then(({ HomeScreen: screen }) => ({ default: screen })));
-const WatchScreen = lazy(() => import('./screens/WatchScreen').then(({ WatchScreen: screen }) => ({ default: screen })));
-const ScriptMarketplaceScreen = lazy(() => import('./screens/ScriptMarketplaceScreen')
-  .then(({ ScriptMarketplaceScreen: screen }) => ({ default: screen })));
-const ScriptDetailScreen = lazy(() => import('./screens/ScriptDetailScreen')
-  .then(({ ScriptDetailScreen: screen }) => ({ default: screen })));
-const CreatorsDirectoryScreen = lazy(() => import('./screens/CreatorsDirectoryScreen')
-  .then(({ CreatorsDirectoryScreen: screen }) => ({ default: screen })));
-const CreatorProfileScreen = lazy(() => import('./screens/CreatorProfileScreen')
-  .then(({ CreatorProfileScreen: screen }) => ({ default: screen })));
-const DashboardScreen = lazy(() => import('./screens/DashboardScreen')
-  .then(({ DashboardScreen: screen }) => ({ default: screen })));
-const UploadWizardScreen = lazy(() => import('./screens/UploadWizardScreen')
-  .then(({ UploadWizardScreen: screen }) => ({ default: screen })));
-const LibraryScreen = lazy(() => import('./screens/LibraryScreen').then(({ LibraryScreen: screen }) => ({ default: screen })));
-const AuthScreen = lazy(() => import('./screens/AuthScreen').then(({ AuthScreen: screen }) => ({ default: screen })));
 
 const EMPTY_USER: UserState = {
   id: '',
@@ -263,31 +244,6 @@ export function App() {
       if (reason instanceof ApiError && reason.status === 401) signOutLocally();
       else showError(new Error('Could not reach your account. Check your connection and reload the page.'));
     });
-    const load = async () => {
-      try {
-        await refreshCatalogData();
-        if (!active) return;
-
-        if (api.hasSession()) {
-          const currentUser = await api.getCurrentUser();
-          if (!active) return;
-          setUser(currentUser);
-          await refreshAccountData();
-        }
-      } catch (reason) {
-        if (!active) return;
-        if (!(reason instanceof ApiError) || reason.status !== 401) {
-          void api.logout();
-        }
-        setUser(EMPTY_USER);
-        if (!(reason instanceof ApiError) || reason.status !== 401) {
-          setError(messageFrom(reason));
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    void load();
     return () => {
       active = false;
     };
@@ -636,14 +592,6 @@ export function App() {
               transition={{ duration: 0.2 }}
             >
               <Suspense fallback={<PageSkeleton />}>
-            <Suspense fallback={<p className="container-page py-40 text-center text-muted-foreground">Loading page…</p>}>
-              <motion.div
-                key={`${screen}-${activeFilmId}-${activeScriptId}-${activeCreatorId}`}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.35 }}
-              >
-              {error && <p role="alert" className="fixed top-20 right-4 z-[100] max-w-md rounded-lg border bg-background p-3 text-sm text-destructive">{error}</p>}
               {screen === 'cinema' && (
                 <HomeScreen
                   films={films}
@@ -813,10 +761,8 @@ export function App() {
                   </button>
                 </div>
               )}
-              </Suspense>
-            </motion.div>
-              </motion.div>
             </Suspense>
+            </motion.div>
           )}
         </main>
 

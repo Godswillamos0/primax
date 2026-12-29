@@ -34,8 +34,6 @@ interface ApiValidationIssue {
 /** Public reads go out without the sign-in header, which saves the browser a permission request each time. */
 async function request<T>(path: string, init: RequestInit = {}, signed = true): Promise<T> {
   const headers = new Headers(init.headers);
-  const token = signed ? localStorage.getItem(TOKEN_KEY) : null;
-  if (token) headers.set('Authorization', `Bearer ${token}`);
   if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json');
 
   let response = await fetch(`${API_BASE}${path}`, { ...init, headers, credentials: 'include' });
